@@ -18,13 +18,15 @@ from pydantic import BaseModel, Field
 
 from backend.ai_assistant import analyze_policy_text, extract_text_from_pdf_bytes
 from backend.config import (
+    ALLOWED_ORIGINS,
     DEMO_MODE,
     DOWNLOAD_TICKET_TTL_SECONDS,
+    ENABLE_API_DOCS,
+    IS_PRODUCTION,
     MAX_UPLOAD_BYTES,
     MFA_CHALLENGE_TTL_SECONDS,
     ROOT_DIR,
     SESSION_TTL_HOURS,
-    STORAGE_DIR,
 )
 from backend.db import (
     add_notification,
@@ -37,8 +39,6 @@ from backend.db import (
 from backend.realtime import ConnectedClient, hub
 from backend.security import (
     compute_totp,
-    decrypt_bytes,
-    encrypt_bytes,
     generate_totp_secret,
     hash_password,
     make_synthetic_pdf,
@@ -48,6 +48,7 @@ from backend.security import (
     verify_token,
     verify_totp,
 )
+from backend.storage import get_decrypted_document, put_encrypted_document
 
 
 @asynccontextmanager
@@ -61,6 +62,9 @@ app = FastAPI(
     description="Real-Time Cyber Passport & Zero-Trust Access Management Platform for GIFT IFSC",
     version="2.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
 )
 
 # Ensure DB exists even under serverless cold imports where lifespan might differ.
@@ -68,10 +72,10 @@ init_db_and_seed()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -83,16 +87,29 @@ def _client_ip(request: Request) -> str:
     return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "127.0.0.1")).split(",")[0].strip()
 
 
-def _parse_iso(ts: str | None) -> datetime | None:
+def _parse_iso(ts: str | datetime | None) -> datetime | None:
     if not ts:
         return None
+    if isinstance(ts, datetime):
+        return ts if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
     try:
-        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except Exception:
         return None
+
+
+def _parse_json_col(val: Any, default: Any = None) -> Any:
+    if val is None:
+        return [] if default is None else default
+    if isinstance(val, (list, dict)):
+        return val
+    try:
+        return json.loads(val or "[]")
+    except Exception:
+        return [] if default is None else default
 
 
 def _expire_stale_grants(conn) -> list[dict[str, Any]]:
@@ -288,10 +305,7 @@ def _document_allowed_by_grant(doc_id: str, grant: dict[str, Any] | None) -> boo
     if grant is None:
         return True
     if grant["scope"] == "document_specific":
-        try:
-            allowed = json.loads(grant.get("allowed_document_ids") or "[]")
-        except Exception:
-            allowed = []
+        allowed = _parse_json_col(grant.get("allowed_document_ids"), [])
         return doc_id in allowed
     return True
 
@@ -375,8 +389,8 @@ def health():
 
 @app.get("/api/auth/demo-accounts")
 def list_demo_accounts():
-    """Public demo switcher metadata — passwords are NOT returned from DB."""
-    if not DEMO_MODE:
+    """Preview-only role directory — never exposes passwords, TOTP secrets, or live codes."""
+    if not DEMO_MODE or IS_PRODUCTION:
         return {"demo_mode": False, "accounts": []}
     with get_db() as conn:
         rows = conn.execute(
@@ -396,7 +410,6 @@ def list_demo_accounts():
         ).fetchall()
     return {
         "demo_mode": True,
-        "demo_password_hint": "VendorShield!2026",
         "accounts": [dict(r) for r in rows],
     }
 
@@ -448,9 +461,7 @@ async def login(body: LoginRequest, request: Request):
                 "title": user["title"],
             },
         }
-        if DEMO_MODE:
-            # Exposes real TOTP secret + current live code ONLY in explicit DEMO_MODE so judges can test RFC 6238 TOTP smoothly.
-            resp["demo_totp_secret"] = user["totp_secret"]
+        if DEMO_MODE and not IS_PRODUCTION:
             resp["demo_current_totp"] = compute_totp(user["totp_secret"])
         return resp
 
@@ -492,7 +503,7 @@ async def verify_mfa(body: MfaVerifyRequest, request: Request):
         conn.execute(
             """
             INSERT INTO sessions (id, user_id, mfa_verified, ip_address, user_agent, created_at, expires_at)
-            VALUES (?, ?, 1, ?, ?, ?, ?)
+            VALUES (?, ?, TRUE, ?, ?, ?, ?)
             """,
             (sid, user["id"], ip, (request.headers.get("user-agent") or "")[:180], utc_now_iso(), expires),
         )
@@ -665,10 +676,7 @@ def get_passport(org_id: str, request: Request, user: dict[str, Any] = Depends(g
             if not _document_allowed_by_grant(d["id"], grant):
                 continue
             dd = dict(d)
-            try:
-                dd["summary_points"] = json.loads(dd.pop("summary_points_json") or "[]")
-            except Exception:
-                dd["summary_points"] = []
+            dd["summary_points"] = _parse_json_col(dd.pop("summary_points_json", None), [])
             docs_by_ctrl.setdefault(dd["control_id"], []).append(dd)
 
         controls = []
@@ -777,7 +785,7 @@ async def upload_document(
 
     digest = sha256_hex(pdf_bytes)
     storage_key = f"{uuid.uuid4().hex}.enc"
-    (STORAGE_DIR / storage_key).write_bytes(encrypt_bytes(pdf_bytes))
+    stored_ref = put_encrypted_document(storage_key, pdf_bytes)
 
     with get_db() as conn:
         ctrl = conn.execute("SELECT * FROM controls WHERE org_id = ? AND id = ?", (org_id, control_id)).fetchone()
@@ -795,9 +803,9 @@ async def upload_document(
             INSERT INTO documents (
               id, org_id, control_id, version, file_name, content_type, size_bytes,
               sha256, storage_key, uploaded_by, uploaded_at, review_status, summary_points_json, is_demo
-            ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, ?, ?, 'Pending', ?, 1)
+            ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, ?, ?, 'Pending', ?, ?)
             """,
-            (doc_id, org_id, control_id, next_ver, safe_name, len(pdf_bytes), digest, storage_key, user["id"], now, json.dumps(summary_pts)),
+            (doc_id, org_id, control_id, next_ver, safe_name, len(pdf_bytes), digest, stored_ref, user["id"], now, json.dumps(summary_pts), not IS_PRODUCTION),
         )
         # Uploading a document sets control to Pending — NEVER auto-approved!
         conn.execute(
@@ -901,10 +909,9 @@ def download_document(ticket: str = Query(...), request: Request = None):
         if not _document_allowed_by_grant(doc_id, grant):
             raise HTTPException(status_code=403, detail="Document access revoked or out of scope.")
 
-        enc_path = STORAGE_DIR / doc["storage_key"]
-        if not enc_path.exists():
+        pdf_bytes = get_decrypted_document(doc["storage_key"])
+        if pdf_bytes is None:
             raise HTTPException(status_code=404, detail="Encrypted blob missing from private storage.")
-        pdf_bytes = decrypt_bytes(enc_path.read_bytes())
 
         append_audit(
             conn,
@@ -953,10 +960,7 @@ def reviewer_queue(user: dict[str, Any] = Depends(get_current_user)):
         for r in pending_docs:
             dd = dict(r)
             dd.pop("storage_key", None)
-            try:
-                dd["summary_points"] = json.loads(dd.pop("summary_points_json") or "[]")
-            except Exception:
-                dd["summary_points"] = []
+            dd["summary_points"] = _parse_json_col(dd.pop("summary_points_json", None), [])
             docs.append(dd)
     return {"documents": docs}
 
@@ -1165,7 +1169,7 @@ async def decide_access_request(
             grant_id = f"GRT-{uuid.uuid4().hex[:8].upper()}"
             dur = body.duration_days or req_row["duration_days"]
             scope = body.scope or req_row["scope"]
-            allowed_docs = body.allowed_document_ids if body.allowed_document_ids is not None else json.loads(req_row["allowed_document_ids"] or "[]")
+            allowed_docs = body.allowed_document_ids if body.allowed_document_ids is not None else _parse_json_col(req_row["allowed_document_ids"], [])
             expires_at = future_iso(days=dur)
             conn.execute(
                 """
@@ -1348,9 +1352,8 @@ def ai_analyze(body: AiAnalyzeRequest, request: Request, user: dict[str, Any] = 
             _, grant = _authorize_org_read(conn, user, doc["org_id"], request)
             if not _document_allowed_by_grant(doc["id"], grant):
                 raise HTTPException(status_code=403, detail="Document not permitted under your active grant.")
-            enc_path = STORAGE_DIR / doc["storage_key"]
-            if enc_path.exists():
-                pdf_bytes = decrypt_bytes(enc_path.read_bytes())
+            pdf_bytes = get_decrypted_document(doc["storage_key"])
+            if pdf_bytes is not None:
                 text = extract_text_from_pdf_bytes(pdf_bytes)
                 source_name = doc["file_name"]
                 target_org = doc["org_id"]
@@ -1408,7 +1411,7 @@ def get_notifications(user: dict[str, Any] = Depends(get_current_user)):
 @app.post("/api/notifications/{notif_id}/read")
 def mark_notification_read(notif_id: str, user: dict[str, Any] = Depends(get_current_user)):
     with get_db() as conn:
-        conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ?", (notif_id,))
+        conn.execute("UPDATE notifications SET is_read = TRUE WHERE id = ?", (notif_id,))
     return {"ok": True}
 
 
@@ -1462,9 +1465,9 @@ def admin_toggle_user(target_user_id: str, request: Request, user: dict[str, Any
         row = conn.execute("SELECT * FROM users WHERE id = ?", (target_user_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="User not found.")
-        next_state = 0 if row["is_active"] else 1
+        next_state = not bool(row["is_active"])
         conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (next_state, target_user_id))
-        if next_state == 0:
+        if not next_state:
             conn.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (utc_now_iso(), target_user_id))
         append_audit(
             conn,
@@ -1511,9 +1514,9 @@ def admin_create_org(body: CreateOrgRequest, request: Request, user: dict[str, A
               id, name, short_name, initials, category, location, cin, passport_id,
               primary_contact, email, employees, cloud_region, verification_status,
               valid_until, is_demo, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending Assignment', ?, '—', ?, 'pending_review', '26 Dec 2027', 1, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending Assignment', ?, '—', ?, 'pending_review', '26 Dec 2027', ?, ?)
             """,
-            (org_id, body.name.strip(), body.name.split()[0], initials, body.category, body.location, body.cin, passport_id, f"security@{slug}.demo", body.cloud_region, now),
+            (org_id, body.name.strip(), body.name.split()[0], initials, body.category, body.location, body.cin, passport_id, f"security@{slug}.demo", body.cloud_region, not IS_PRODUCTION, now),
         )
         from backend.db import BASE_CONTROLS
         for ctrl in BASE_CONTROLS:
@@ -1548,8 +1551,8 @@ async def ws_events(websocket: WebSocket, token: str = Query(...)):
         await websocket.close(code=4401)
         return
     with get_db() as conn:
-        sess = conn.execute("SELECT * FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND mfa_verified = 1", (payload["sid"], payload["sub"])).fetchone()
-        user_row = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (payload["sub"],)).fetchone()
+        sess = conn.execute("SELECT * FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND mfa_verified = TRUE", (payload["sid"], payload["sub"])).fetchone()
+        user_row = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = TRUE", (payload["sub"],)).fetchone()
     if not sess or not user_row:
         await websocket.close(code=4403)
         return

@@ -1,4 +1,4 @@
-"""SQLite database initialization, append-only audit triggers, and synthetic DEMO DATA seeding."""
+"""PostgreSQL (psycopg v3) & SQLite database layer, append-only audit triggers, and demo seeding."""
 from __future__ import annotations
 
 import json
@@ -9,16 +9,71 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
-from backend.config import DB_PATH, STORAGE_DIR
+from backend.config import BASE_DIR, DATABASE_URL, DB_PATH, IS_PRODUCTION
 from backend.security import (
-    encrypt_bytes,
     generate_totp_secret,
     hash_password,
     make_synthetic_pdf,
     sha256_hex,
 )
+from backend.storage import put_encrypted_document
 
+USE_POSTGRES = bool(DATABASE_URL)
 _DB_LOCK = threading.RLock()
+
+
+class HybridRow(dict):
+    """Row mapping supporting both column-name dict access and positional tuple indexing."""
+
+    def __init__(self, columns: list[str], values: tuple[Any, ...]):
+        super().__init__(zip(columns, values))
+        self._values = tuple(values)
+
+    def __getitem__(self, key: str | int) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+def _pg_row_factory(cursor):
+    if cursor.description is None:
+        return lambda values: values
+    cols = [d.name for d in cursor.description]
+    return lambda values: HybridRow(cols, values)
+
+
+class _PgCompatConnection:
+    """Thin wrapper around psycopg.Connection providing sqlite3-compatible .execute/.executemany."""
+
+    def __init__(self, pg_conn):
+        self._conn = pg_conn
+
+    @staticmethod
+    def _adapt_sql(sql: str) -> str:
+        return sql.replace("?", "%s")
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()):
+        cur = self._conn.cursor()
+        cur.execute(self._adapt_sql(sql), params)
+        return cur
+
+    def executemany(self, sql: str, seq):
+        cur = self._conn.cursor()
+        cur.executemany(self._adapt_sql(sql), seq)
+        return cur
+
+    def executescript(self, sql: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(sql)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 def utc_now_iso() -> str:
@@ -33,7 +88,19 @@ def past_iso(days: int = 0, hours: int = 0) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days, hours=hours)).replace(microsecond=0).isoformat()
 
 
-def connect() -> sqlite3.Connection:
+def connect():
+    if USE_POSTGRES:
+        import psycopg
+
+        pg_conn = psycopg.connect(
+            DATABASE_URL,
+            autocommit=False,
+            connect_timeout=10,
+            prepare_threshold=None,
+            row_factory=_pg_row_factory,
+        )
+        return _PgCompatConnection(pg_conn)
+
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -41,9 +108,18 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+class _NoopLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
 @contextmanager
-def get_db() -> Iterator[sqlite3.Connection]:
-    with _DB_LOCK:
+def get_db() -> Iterator[Any]:
+    lock = _DB_LOCK if not USE_POSTGRES else _NoopLock()
+    with lock:
         conn = connect()
         try:
             yield conn
@@ -327,8 +403,8 @@ def _store_encrypted_pdf(file_title: str, lines: list[str]) -> tuple[str, str, i
     pdf_bytes = make_synthetic_pdf(file_title, lines)
     digest = sha256_hex(pdf_bytes)
     storage_key = f"{uuid.uuid4().hex}.enc"
-    (STORAGE_DIR / storage_key).write_bytes(encrypt_bytes(pdf_bytes))
-    return storage_key, digest, len(pdf_bytes)
+    stored_ref = put_encrypted_document(storage_key, pdf_bytes)
+    return stored_ref, digest, len(pdf_bytes)
 
 
 def append_audit(
@@ -391,7 +467,7 @@ def add_notification(
     conn.execute(
         """
         INSERT INTO notifications (id, org_id, institution_id, target_role, severity, title, message, is_read, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?)
         """,
         (nid, org_id, institution_id, target_role, severity, title, message, ts),
     )
@@ -410,7 +486,15 @@ def add_notification(
 
 def init_db_and_seed() -> None:
     with get_db() as conn:
-        conn.executescript(SCHEMA_SQL)
+        if USE_POSTGRES:
+            schema_file = BASE_DIR / "schema_postgres.sql"
+            conn.executescript(schema_file.read_text(encoding="utf-8"))
+        else:
+            conn.executescript(SCHEMA_SQL)
+
+        if IS_PRODUCTION:
+            return
+
         count = conn.execute("SELECT COUNT(*) FROM organizations").fetchone()[0]
         if count > 0:
             return
@@ -424,21 +508,21 @@ def init_db_and_seed() -> None:
                 "Payments & Treasury API Infrastructure", "Bengaluru & GIFT City, India",
                 "U72900KA2021PTC148209", "VS-IFSC-2026-0419", "Arjun Mehta · Co-Founder & CISO",
                 "arjun@finpay.demo", "42 employees", "AWS ap-south-1 (Mumbai) · DR ap-south-2 (Hyderabad)",
-                "verified", "26 Dec 2027", 1, now,
+                "verified", "26 Dec 2027", True, now,
             ),
             (
                 "org-clearledger", "ClearLedger Analytics Pvt. Ltd.", "ClearLedger", "CL",
                 "Reconciliation & AML Risk Engine", "Mumbai & GIFT City, India",
                 "U67190MH2022PTC381014", "VS-IFSC-2026-0522", "Kavita Sharma · Head of Security",
                 "kavita@clearledger.demo", "68 employees", "AWS ap-south-1 (Mumbai) · GCP asia-south1",
-                "verified", "14 Nov 2027", 1, now,
+                "verified", "14 Nov 2027", True, now,
             ),
             (
                 "org-vaultbridge", "VaultBridge Custody Tech", "VaultBridge", "VB",
                 "Digital Tokenization & Key Custody", "Hyderabad, India",
                 "U72200TG2023PTC172940", "VS-IFSC-2026-0603", "Raghav Menon · CTO",
                 "raghav@vaultbridge.demo", "29 employees", "Azure Central India (Pune)",
-                "pending_review", "30 Sep 2027", 1, now,
+                "pending_review", "30 Sep 2027", True, now,
             ),
         ]
         conn.executemany(
@@ -457,12 +541,12 @@ def init_db_and_seed() -> None:
             (
                 "inst-gift-bank", "GIFT IFSC Global Bank", "GG", "bg-slate-900 text-white",
                 "IFSC Banking Unit (IBU)", "Tower 1, GIFT City, Gandhinagar",
-                "IFSC/BU/2023-0041", "Priya Nair", "VP, Third-Party Risk Management", 1, now,
+                "IFSC/BU/2023-0041", "Priya Nair", "VP, Third-Party Risk Management", True, now,
             ),
             (
                 "inst-aurelia", "Aurelia Capital IFSC", "AC", "bg-blue-700 text-white",
                 "Broker-Dealer & Fund Management", "Brigade IFC, GIFT City",
-                "IFSC/BD/2024-0118", "Siddharth Rao", "Chief Compliance Officer", 1, now,
+                "IFSC/BD/2024-0118", "Siddharth Rao", "Chief Compliance Officer", True, now,
             ),
         ]
         conn.executemany(
@@ -491,7 +575,7 @@ def init_db_and_seed() -> None:
                 INSERT INTO users (
                   id, email, password_hash, full_name, title, role, org_id, institution_id,
                   totp_secret, mfa_enabled, is_active, failed_login_count, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, 0, ?)
                 """,
                 (uid, email, pwh, fname, title, role, oid, iid, totp_sec, now),
             )
@@ -646,7 +730,7 @@ def init_db_and_seed() -> None:
                           id, org_id, control_id, version, file_name, content_type, size_bytes,
                           sha256, storage_key, uploaded_by, uploaded_at, review_status,
                           reviewer_id, reviewer_comment, reviewed_at, summary_points_json, is_demo
-                        ) VALUES (?, ?, ?, 1, ?, 'application/pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                        ) VALUES (?, ?, ?, 1, ?, 'application/pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)
                         """,
                         (
                             doc_id, org_id, ctrl["id"], fname, size_b, digest, storage_key,

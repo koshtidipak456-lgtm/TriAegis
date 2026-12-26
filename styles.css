@@ -1,194 +1,308 @@
-/* VendorShield — Institutional-Grade Styles & Smooth Micro-Interactions */
+/* VendorShield — Enterprise Cybersecurity Dark-Navy Theme */
 
 :root {
-  color-scheme: light;
+  color-scheme: dark;
+  --vs-bg-base: #060b16;
+  --vs-bg-surface: #0b1324;
+  --vs-bg-card: #0f192d;
+  --vs-bg-elevated: #14223b;
+  --vs-border: rgba(148, 163, 184, 0.14);
+  --vs-border-strong: rgba(56, 189, 248, 0.32);
+  --vs-text-primary: #f1f5f9;
+  --vs-text-secondary: #94a3b8;
+  --vs-text-muted: #64748b;
+  --vs-accent-blue: #3b82f6;
+  --vs-accent-cyan: #38bdf8;
+  --vs-accent-teal: #14b8a6;
+  --vs-accent-emerald: #10b981;
+  --vs-accent-amber: #f59e0b;
+  --vs-accent-rose: #f43f5e;
 }
 
-html, body {
+html, body, .vs-body {
+  margin: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--vs-bg-base);
+  color: var(--vs-text-primary);
+  min-height: 100vh;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+.tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
+/* Scrollbars */
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: rgba(56, 189, 248, 0.4); }
 
-/* Subtle architectural grid backdrop for Passport Hero & PDF Preview */
-.vs-grid-bg {
+/* Subtle architectural grid & ambient glow */
+.vs-cyber-bg {
+  background-color: var(--vs-bg-base);
   background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
+    radial-gradient(900px circle at 85% -10%, rgba(59, 130, 246, 0.14), transparent 55%),
+    radial-gradient(700px circle at -10% 100%, rgba(20, 184, 166, 0.10), transparent 55%),
+    linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+  background-size: auto, auto, 32px 32px, 32px 32px;
 }
 
-/* Subtle hatched fill for unverified partial-credit gap in progress bar */
-.vs-hatch-amber {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    #fef3c7,
-    #fef3c7 4px,
-    #fde68a 4px,
-    #fde68a 8px
-  );
+/* Surfaces & Cards */
+.vs-card {
+  background: linear-gradient(180deg, rgba(17, 29, 53, 0.92) 0%, rgba(11, 19, 36, 0.96) 100%);
+  border: 1px solid var(--vs-border);
+  border-radius: 14px;
+  box-shadow: 0 4px 20px rgba(2, 6, 23, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
 }
 
-/* Drawer & Modal Animations */
-@keyframes vsFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.vs-card-hover:hover {
+  border-color: var(--vs-border-strong);
+  box-shadow: 0 8px 28px rgba(2, 6, 23, 0.6), 0 0 0 1px rgba(56, 189, 248, 0.12);
 }
 
-@keyframes vsSlideInRight {
-  from { transform: translateX(100%); opacity: 0.85; }
-  to { transform: translateX(0); opacity: 1; }
+.vs-subcard {
+  background: rgba(15, 25, 45, 0.7);
+  border: 1px solid var(--vs-border);
+  border-radius: 10px;
 }
 
-@keyframes vsModalPop {
-  from { opacity: 0; transform: translateY(10px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+.vs-hero-card {
+  background: linear-gradient(135deg, rgba(15, 29, 56, 0.98) 0%, rgba(9, 17, 34, 0.98) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 16px;
+  box-shadow: 0 12px 36px rgba(2, 6, 23, 0.65), inset 0 1px 0 rgba(56, 189, 248, 0.12);
+  background-image:
+    radial-gradient(520px circle at 95% -15%, rgba(20, 184, 166, 0.16), transparent 55%),
+    radial-gradient(420px circle at 5% 110%, rgba(59, 130, 246, 0.14), transparent 55%);
 }
 
-@keyframes vsToastIn {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
+/* Layout Shell */
+.vs-shell {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--vs-bg-base);
 }
 
-@keyframes vsRowVerified {
-  0% { background-color: rgba(16, 185, 129, 0.16); }
-  65% { background-color: rgba(16, 185, 129, 0.08); }
-  100% { background-color: transparent; }
+.vs-sidebar {
+  width: 264px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #091120 0%, #060b16 100%);
+  border-right: 1px solid var(--vs-border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
 }
 
-@keyframes vsScorePulse {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.06); }
-  100% { transform: scale(1); }
+.vs-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94a3b8;
+  border: 1px solid transparent;
+  transition: all 150ms ease;
+  text-align: left;
 }
 
-@keyframes vsShimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
+.vs-nav-item:hover {
+  color: #f1f5f9;
+  background: rgba(59, 130, 246, 0.09);
+  border-color: rgba(59, 130, 246, 0.16);
 }
 
-.vs-animate-fade {
-  animation: vsFadeIn 180ms ease-out forwards;
+.vs-nav-item[data-active="true"] {
+  color: #ffffff;
+  background: linear-gradient(90deg, rgba(59, 130, 246, 0.22) 0%, rgba(20, 184, 166, 0.12) 100%);
+  border-color: rgba(56, 189, 248, 0.35);
+  box-shadow: inset 3px 0 0 #38bdf8;
 }
 
-.vs-animate-drawer {
-  animation: vsSlideInRight 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.vs-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(6, 11, 22, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--vs-border);
 }
 
-.vs-animate-modal {
-  animation: vsModalPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+/* Inputs & Buttons */
+.vs-input, .vs-select, .vs-textarea {
+  width: 100%;
+  background: rgba(6, 11, 22, 0.85);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #f1f5f9;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
-.vs-animate-toast {
-  animation: vsToastIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.vs-input:focus, .vs-select:focus, .vs-textarea:focus {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
 }
 
-.vs-row-flash {
-  animation: vsRowVerified 2200ms ease-out forwards;
+.vs-input::placeholder, .vs-textarea::placeholder {
+  color: #64748b;
 }
 
-.vs-score-pulse {
-  animation: vsScorePulse 520ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.vs-shimmer {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-  background-size: 200% 100%;
-  animation: vsShimmer 1.3s ease-in-out infinite;
-}
-
-/* Smooth transitions for SVG score rings and stacked bars */
-.vs-ring-arc {
-  transition: stroke-dasharray 750ms cubic-bezier(0.22, 1, 0.36, 1),
-              stroke-dashoffset 750ms cubic-bezier(0.22, 1, 0.36, 1),
-              stroke 350ms ease;
-}
-
-.vs-bar-segment {
-  transition: width 750ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Toggle Switch */
-.vs-toggle {
-  position: relative;
+.vs-btn-primary {
   display: inline-flex;
   align-items: center;
-  width: 40px;
-  height: 22px;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  background: linear-gradient(135deg, #2563eb 0%, #0d9488 100%);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  box-shadow: 0 2px 10px rgba(37, 99, 235, 0.28);
+  transition: opacity 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+}
+
+.vs-btn-primary:hover:not(:disabled) {
+  box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+  opacity: 0.96;
+}
+
+.vs-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.vs-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #e2e8f0;
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.vs-btn-secondary:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.85);
+  border-color: rgba(56, 189, 248, 0.35);
+}
+
+.vs-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #fda4af;
+  background: rgba(244, 63, 94, 0.14);
+  border: 1px solid rgba(244, 63, 94, 0.35);
+  transition: background-color 150ms ease;
+}
+
+.vs-btn-danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.24);
+}
+
+/* Status Pills */
+.vs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: 9999px;
-  transition: background-color 180ms ease;
-  cursor: pointer;
-  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
-.vs-toggle-knob {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
-  transform: translateX(3px);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+.vs-pill-emerald { background: rgba(16, 185, 129, 0.15); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.32); }
+.vs-pill-teal { background: rgba(20, 184, 166, 0.15); color: #2dd4bf; border: 1px solid rgba(20, 184, 166, 0.32); }
+.vs-pill-blue { background: rgba(59, 130, 246, 0.16); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.32); }
+.vs-pill-amber { background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.32); }
+.vs-pill-rose { background: rgba(244, 63, 94, 0.16); color: #fb7185; border: 1px solid rgba(244, 63, 94, 0.32); }
+.vs-pill-slate { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.24); }
+
+/* Responsive Grids */
+.vs-grid-kpi { display: grid; gap: 14px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.vs-grid-2 { display: grid; gap: 16px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.vs-grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+
+@media (min-width: 640px) {
+  .vs-grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .vs-grid-kpi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vs-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vs-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-.vs-toggle[data-checked="true"] .vs-toggle-knob {
-  transform: translateX(21px);
+/* Mobile Sidebar Overlay */
+.vs-mobile-drawer {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+}
+.vs-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
 }
 
-/* Subtle dot beacon for live missing action */
-@keyframes vsSoftPing {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(1.25); }
+@media (max-width: 1023px) {
+  .vs-sidebar-desktop { display: none; }
 }
-.vs-pulse-dot {
-  animation: vsSoftPing 2s ease-in-out infinite;
+@media (min-width: 1024px) {
+  .vs-mobile-only { display: none !important; }
 }
 
-/* Ambient institutional glow for the Cyber Passport hero card */
-.vs-hero-glow {
-  background-image:
-    radial-gradient(600px circle at 92% -10%, rgba(16, 185, 129, 0.16), transparent 46%),
-    radial-gradient(420px circle at -10% 110%, rgba(99, 102, 241, 0.12), transparent 50%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: auto, auto, 28px 28px, 28px 28px;
+/* Tables */
+.vs-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.vs-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  border-bottom: 1px solid var(--vs-border);
+  background: rgba(6, 11, 22, 0.45);
 }
+.vs-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+  color: #e2e8f0;
+  vertical-align: top;
+}
+.vs-table tr:hover td { background: rgba(59, 130, 246, 0.04); }
 
-/* Board-ready print styling for Export / Print Compliance Brief */
-@media print {
-  aside,
-  header,
-  .no-print {
-    display: none !important;
-  }
-  body,
-  main {
-    background: #ffffff !important;
-    padding: 0 !important;
-  }
-  .shadow-card,
-  .shadow-elevated {
-    box-shadow: none !important;
-  }
-}
+/* Animations */
+@keyframes vsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vsModalPop { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes vsToastIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes vsPulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+.vs-animate-fade { animation: vsFadeIn 180ms ease-out forwards; }
+.vs-animate-modal { animation: vsModalPop 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.vs-animate-toast { animation: vsToastIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.vs-pulse-dot { animation: vsPulse 2s ease-in-out infinite; }
+.vs-ring-arc { transition: stroke-dasharray 650ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease; }

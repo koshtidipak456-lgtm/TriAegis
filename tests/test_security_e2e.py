@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 # Use an isolated temporary SQLite DB and storage directory for tests
 _TMP = Path(tempfile.mkdtemp(prefix="vs_test_"))
 os.environ["VENDORSHIELD_DB_PATH"] = str(_TMP / "test_vendorshield.db")
-os.environ["VENDORSHIELD_DEMO_MODE"] = "true"
+os.environ["VENDORSHIELD_DEMO_MODE"] = "false"
 
 import threading
 import time
@@ -29,6 +29,7 @@ import uvicorn
 from backend.config import STORAGE_DIR
 from backend.db import get_db, init_db_and_seed, past_iso
 from backend.main import app
+from backend.security import compute_totp
 
 
 def _start_server(port: int) -> uvicorn.Server:
@@ -51,15 +52,21 @@ def _login_mfa(base: str, email: str, password: str = "VendorShield!2026") -> tu
     assert r1.status_code == 200, f"Login failed for {email}: {r1.text}"
     ch = r1.json()
     assert ch["mfa_required"] is True
-    assert "demo_current_totp" in ch
+    assert "demo_current_totp" not in ch, "API must never expose live TOTP codes!"
+    assert "demo_totp_secret" not in ch, "API must never expose TOTP secrets!"
 
     # Verify unauthenticated/challenge token CANNOT access protected routes!
     r_bad = requests.get(f"{base}/api/metrics/live", headers={"Authorization": f"Bearer {ch['challenge_token']}"})
     assert r_bad.status_code == 401, "Challenge token must not grant API access!"
 
+    with get_db() as conn:
+        row = conn.execute("SELECT totp_secret FROM users WHERE LOWER(email) = ?", (email.lower(),)).fetchone()
+        assert row is not None, f"User {email} not found in test DB"
+        live_totp = compute_totp(row["totp_secret"])
+
     r2 = requests.post(
         f"{base}/api/auth/mfa/verify",
-        json={"challenge_token": ch["challenge_token"], "code": ch["demo_current_totp"]},
+        json={"challenge_token": ch["challenge_token"], "code": live_totp},
     )
     assert r2.status_code == 200, f"MFA verify failed for {email}: {r2.text}"
     data = r2.json()
@@ -81,10 +88,12 @@ def run_all() -> None:
 
         # 2. MFA failure + valid RFC 6238 TOTP test
         r_ch = requests.post(f"{base}/api/auth/login", json={"email": "arjun@finpay.demo", "password": "VendorShield!2026"}).json()
-        r_mfa_bad = requests.post(f"{base}/api/auth/mfa/verify", json={"challenge_token": r_ch["challenge_token"], "code": "000000"})
-        # Rare 1-in-1,000,000 collision guard
-        if r_ch["demo_current_totp"] != "000000":
-            assert r_mfa_bad.status_code == 401
+        assert "demo_current_totp" not in r_ch and "demo_totp_secret" not in r_ch
+        with get_db() as conn:
+            arjun_secret = conn.execute("SELECT totp_secret FROM users WHERE email = 'arjun@finpay.demo'").fetchone()["totp_secret"]
+        bad_code = "999999" if compute_totp(arjun_secret) != "999999" else "000000"
+        r_mfa_bad = requests.post(f"{base}/api/auth/mfa/verify", json={"challenge_token": r_ch["challenge_token"], "code": bad_code})
+        assert r_mfa_bad.status_code == 401
         tok_arjun, _ = _login_mfa(base, "arjun@finpay.demo")
         tok_kavita, _ = _login_mfa(base, "kavita@clearledger.demo")
         tok_priya, _ = _login_mfa(base, "priya@giftbank.demo")
