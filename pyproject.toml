@@ -1,0 +1,8 @@
+[project]
+name = "vendorshield"
+version = "2.0.0"
+description = "VendorShield Zero-Trust Cyber Passport Platform"
+requires-python = ">=3.10"
+
+[tool.vercel]
+entrypoint = "backend.main:app"
