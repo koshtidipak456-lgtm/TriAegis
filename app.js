@@ -394,7 +394,7 @@
         { className: 'flex-1 flex items-center justify-center p-6 sm:p-10' },
         h(
           'div',
-          { className: 'w-full max-w-md space-y-5' },
+          { className: 'w-full max-w-lg space-y-6', style: { maxWidth: '540px' } },
           backendOffline &&
             h(
               'div',
@@ -452,25 +452,34 @@
                 demoAccounts.length > 0 &&
                   h(
                     'div',
-                    { className: 'pt-4 border-t space-y-2.5', style: { borderColor: 'rgba(148, 163, 184, 0.14)' } },
-                    h('div', { className: 'text-[11px] font-semibold uppercase tracking-wider text-slate-400' }, 'Preview Role Directory (Click to Fill Email)'),
+                    { className: 'pt-5 border-t space-y-3', style: { borderColor: 'rgba(148, 163, 184, 0.16)' } },
+                    h('div', { className: 'flex items-center justify-between gap-2' },
+                      h('span', { className: 'text-[11px] font-semibold uppercase tracking-wider text-slate-300' }, 'Preview Role Directory'),
+                      h('span', { className: 'text-[11px] text-slate-400' }, 'Click a persona to fill email')
+                    ),
                     h(
                       'div',
-                      { className: 'grid grid-cols-1 sm:grid-cols-2 gap-2' },
-                      demoAccounts.map((acc) =>
-                        h(
+                      { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' },
+                      demoAccounts.map((acc) => {
+                        const initials = (acc.full_name || 'VS').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+                        const isSelected = email === acc.email;
+                        return h(
                           'button',
                           {
                             key: acc.email,
                             type: 'button',
+                            'data-selected': isSelected ? 'true' : 'false',
                             onClick: () => { setEmail(acc.email); setError(''); },
-                            className: 'vs-subcard p-2.5 text-left hover:border-blue-400 transition-colors',
+                            className: 'vs-role-card',
                           },
-                          h('div', { className: 'text-[10px] font-mono uppercase text-blue-300' }, roleLabel(acc.role)),
-                          h('div', { className: 'text-xs font-semibold text-white truncate' }, acc.full_name),
-                          h('div', { className: 'text-[10px] text-slate-400 truncate' }, acc.email)
-                        )
-                      )
+                          h('div', { className: 'vs-role-avatar' }, initials),
+                          h('div', { className: 'min-w-0 flex-1 space-y-0.5' },
+                            h('div', { className: 'text-[10px] font-mono uppercase tracking-wider text-blue-300' }, roleLabel(acc.role)),
+                            h('div', { className: 'text-xs font-semibold text-white truncate' }, acc.full_name),
+                            h('div', { className: 'text-[11px] text-slate-400 truncate' }, acc.email)
+                          )
+                        );
+                      })
                     )
                   )
               )
