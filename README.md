@@ -106,19 +106,7 @@ Covers:
 
 ---
 
-## Deploy to Vercel
 
-1. Import this repository at **https://vercel.com/new**.
-2. Set Environment Variables in Vercel Project Settings:
-   - `VENDORSHIELD_DEMO_MODE` = `true`
-   - `VENDORSHIELD_SECRET_KEY` = strong random secret
-   - `VENDORSHIELD_FERNET_KEY` = output of `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
-   - *(Optional)* `GEMINI_API_KEY` = Gemini API key for live LLM summaries
-3. Deploy — Vercel automatically picks up `vercel.json`, `api/index.py`, and `requirements.txt`.
-
-> For persistent cloud database storage beyond serverless `/tmp`, apply `backend/schema_postgres.sql` to **Supabase PostgreSQL** or **Neon** and see [SETUP_AND_DEPLOY.md](SETUP_AND_DEPLOY.md).
-
----
 
 ## License
 
