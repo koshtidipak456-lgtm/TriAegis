@@ -1,194 +1,329 @@
-/* VendorShield — Institutional-Grade Styles & Smooth Micro-Interactions */
+/* VendorShield — Enterprise SaaS Theme (Dark Navy Sidebar + Clean Light Content Surfaces) */
 
 :root {
   color-scheme: light;
+  --vs-navy: #0b1220;
+  --vs-navy-elevated: #111c33;
+  --vs-bg: #f4f7fb;
+  --vs-surface: #ffffff;
+  --vs-surface-subtle: #f8fafc;
+  --vs-border: #e2e8f0;
+  --vs-border-strong: #cbd5e1;
+  --vs-text: #0f172a;
+  --vs-text-secondary: #475569;
+  --vs-text-muted: #64748b;
+  --vs-blue: #2563eb;
+  --vs-blue-hover: #1d4ed8;
+  --vs-teal: #0d9488;
+  --vs-emerald: #059669;
+  --vs-amber: #d97706;
+  --vs-rose: #e11d48;
 }
 
-html, body {
+html, body, .vs-body {
+  margin: 0;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: var(--vs-bg);
+  color: var(--vs-text);
+  min-height: 100vh;
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
+.tabular-nums { font-variant-numeric: tabular-nums; }
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+/* Landing / Auth Page */
+.vs-auth-shell {
+  min-height: 100vh;
+  display: flex;
+  background-color: #f4f7fb;
 }
 
-/* Custom subtle scrollbars */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+.vs-auth-brand {
+  background: linear-gradient(160deg, #091120 0%, #0f1d36 60%, #0c2344 100%);
+  color: #f8fafc;
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
 }
 
-/* Subtle architectural grid backdrop for Passport Hero & PDF Preview */
-.vs-grid-bg {
-  background-image:
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: 28px 28px;
+/* Dashboard Layout Shell */
+.vs-shell {
+  display: flex;
+  min-height: 100vh;
+  background-color: var(--vs-bg);
 }
 
-/* Subtle hatched fill for unverified partial-credit gap in progress bar */
-.vs-hatch-amber {
-  background-image: repeating-linear-gradient(
-    -45deg,
-    #fef3c7,
-    #fef3c7 4px,
-    #fde68a 4px,
-    #fde68a 8px
-  );
+.vs-sidebar {
+  width: 268px;
+  flex-shrink: 0;
+  background: linear-gradient(180deg, #091120 0%, #0d172a 100%);
+  color: #e2e8f0;
+  border-right: 1px solid #1e293b;
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 40;
 }
 
-/* Drawer & Modal Animations */
-@keyframes vsFadeIn {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes vsSlideInRight {
-  from { transform: translateX(100%); opacity: 0.85; }
-  to { transform: translateX(0); opacity: 1; }
-}
-
-@keyframes vsModalPop {
-  from { opacity: 0; transform: translateY(10px) scale(0.985); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes vsToastIn {
-  from { opacity: 0; transform: translateY(16px) scale(0.96); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes vsRowVerified {
-  0% { background-color: rgba(16, 185, 129, 0.16); }
-  65% { background-color: rgba(16, 185, 129, 0.08); }
-  100% { background-color: transparent; }
-}
-
-@keyframes vsScorePulse {
-  0% { transform: scale(1); }
-  45% { transform: scale(1.06); }
-  100% { transform: scale(1); }
-}
-
-@keyframes vsShimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
-
-.vs-animate-fade {
-  animation: vsFadeIn 180ms ease-out forwards;
-}
-
-.vs-animate-drawer {
-  animation: vsSlideInRight 260ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.vs-animate-modal {
-  animation: vsModalPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.vs-animate-toast {
-  animation: vsToastIn 240ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-.vs-row-flash {
-  animation: vsRowVerified 2200ms ease-out forwards;
-}
-
-.vs-score-pulse {
-  animation: vsScorePulse 520ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.vs-shimmer {
-  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
-  background-size: 200% 100%;
-  animation: vsShimmer 1.3s ease-in-out infinite;
-}
-
-/* Smooth transitions for SVG score rings and stacked bars */
-.vs-ring-arc {
-  transition: stroke-dasharray 750ms cubic-bezier(0.22, 1, 0.36, 1),
-              stroke-dashoffset 750ms cubic-bezier(0.22, 1, 0.36, 1),
-              stroke 350ms ease;
-}
-
-.vs-bar-segment {
-  transition: width 750ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Toggle Switch */
-.vs-toggle {
-  position: relative;
-  display: inline-flex;
+.vs-nav-item {
+  display: flex;
   align-items: center;
-  width: 40px;
-  height: 22px;
-  border-radius: 9999px;
-  transition: background-color 180ms ease;
-  cursor: pointer;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #94a3b8;
+  border: 1px solid transparent;
+  transition: all 150ms ease;
+  text-align: left;
+}
+
+.vs-nav-item:hover {
+  color: #ffffff;
+  background: rgba(37, 99, 235, 0.14);
+}
+
+.vs-nav-item[data-active="true"] {
+  color: #ffffff;
+  background: rgba(37, 99, 235, 0.22);
+  border-color: rgba(59, 130, 246, 0.4);
+  box-shadow: inset 3px 0 0 #3b82f6;
+}
+
+.vs-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--vs-border);
+}
+
+/* Clean White Cards & Subcards */
+.vs-card {
+  background: var(--vs-surface);
+  border: 1px solid var(--vs-border);
+  border-radius: 14px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 1px 2px rgba(15, 23, 42, 0.03);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.vs-card-hover:hover {
+  border-color: #93c5fd;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.07);
+}
+
+.vs-subcard {
+  background: var(--vs-surface-subtle);
+  border: 1px solid var(--vs-border);
+  border-radius: 10px;
+}
+
+.vs-hero-card {
+  background: linear-gradient(135deg, #0b1220 0%, #132342 100%);
+  color: #ffffff;
+  border: 1px solid #1e3a5f;
+  border-radius: 16px;
+  box-shadow: 0 10px 28px rgba(11, 18, 32, 0.18);
+}
+
+/* Demo Organization & Role Cards (Generous Padding & Clean Hierarchy) */
+.vs-demo-org-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 120ms ease;
+}
+
+.vs-demo-org-card:hover {
+  border-color: #3b82f6;
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.08);
+  transform: translateY(-1px);
+}
+
+.vs-role-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  text-align: left;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.vs-role-card:hover {
+  border-color: #3b82f6;
+  background: #eff6ff;
+}
+
+.vs-role-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1d4ed8;
+  background: #dbeafe;
+  border: 1px solid #bfdbfe;
   flex-shrink: 0;
 }
 
-.vs-toggle-knob {
-  display: inline-block;
-  width: 16px;
-  height: 16px;
+/* Inputs & Buttons */
+.vs-input, .vs-select, .vs-textarea {
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 13px;
+  color: #0f172a;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.vs-input:focus, .vs-select:focus, .vs-textarea:focus {
+  border-color: var(--vs-blue);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+.vs-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+  background: var(--vs-blue);
+  border: 1px solid #1d4ed8;
+  box-shadow: 0 1px 2px rgba(37, 99, 235, 0.2);
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+}
+
+.vs-btn-primary:hover:not(:disabled) { background: var(--vs-blue-hover); }
+.vs-btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.vs-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.vs-btn-secondary:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; }
+
+.vs-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #be123c;
+  background: #fff1f2;
+  border: 1px solid #fecdd3;
+  transition: background-color 150ms ease;
+}
+
+.vs-btn-danger:hover:not(:disabled) { background: #ffe4e6; }
+
+/* Status Pills */
+.vs-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
   border-radius: 9999px;
-  background-color: #ffffff;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
-  transform: translateX(3px);
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.vs-toggle[data-checked="true"] .vs-toggle-knob {
-  transform: translateX(21px);
+.vs-pill-emerald { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+.vs-pill-teal { background: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; }
+.vs-pill-blue { background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+.vs-pill-amber { background: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+.vs-pill-rose { background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; }
+.vs-pill-slate { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* Responsive Grids */
+.vs-grid-kpi { display: grid; gap: 14px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.vs-grid-2 { display: grid; gap: 16px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+.vs-grid-3 { display: grid; gap: 16px; grid-template-columns: repeat(1, minmax(0, 1fr)); }
+
+@media (min-width: 640px) {
+  .vs-grid-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .vs-grid-kpi { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .vs-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vs-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-/* Subtle dot beacon for live missing action */
-@keyframes vsSoftPing {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.45; transform: scale(1.25); }
-}
-.vs-pulse-dot {
-  animation: vsSoftPing 2s ease-in-out infinite;
-}
+.vs-mobile-drawer { position: fixed; inset: 0; z-index: 60; display: flex; }
+.vs-mobile-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px); }
 
-/* Ambient institutional glow for the Cyber Passport hero card */
-.vs-hero-glow {
-  background-image:
-    radial-gradient(600px circle at 92% -10%, rgba(16, 185, 129, 0.16), transparent 46%),
-    radial-gradient(420px circle at -10% 110%, rgba(99, 102, 241, 0.12), transparent 50%),
-    linear-gradient(to right, rgba(148, 163, 184, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(148, 163, 184, 0.08) 1px, transparent 1px);
-  background-size: auto, auto, 28px 28px, 28px 28px;
-}
+@media (max-width: 1023px) { .vs-sidebar-desktop { display: none; } }
+@media (min-width: 1024px) { .vs-mobile-only { display: none !important; } }
 
-/* Board-ready print styling for Export / Print Compliance Brief */
-@media print {
-  aside,
-  header,
-  .no-print {
-    display: none !important;
-  }
-  body,
-  main {
-    background: #ffffff !important;
-    padding: 0 !important;
-  }
-  .shadow-card,
-  .shadow-elevated {
-    box-shadow: none !important;
-  }
+/* Tables */
+.vs-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.vs-table th {
+  text-align: left;
+  padding: 10px 14px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+  border-bottom: 1px solid var(--vs-border);
+  background: #f8fafc;
 }
+.vs-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #f1f5f9;
+  color: #0f172a;
+  vertical-align: top;
+}
+.vs-table tr:hover td { background: #f8fafc; }
+
+/* Animations */
+@keyframes vsFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes vsModalPop { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes vsToastIn { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+.vs-animate-fade { animation: vsFadeIn 180ms ease-out forwards; }
+.vs-animate-modal { animation: vsModalPop 200ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.vs-animate-toast { animation: vsToastIn 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.vs-ring-arc { transition: stroke-dasharray 650ms cubic-bezier(0.22, 1, 0.36, 1), stroke 300ms ease; }

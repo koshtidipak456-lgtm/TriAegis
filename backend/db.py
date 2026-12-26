@@ -1,4 +1,4 @@
-"""SQLite database initialization, append-only audit triggers, and synthetic DEMO DATA seeding."""
+"""PostgreSQL (psycopg v3) & SQLite database layer, append-only audit triggers, and demo seeding."""
 from __future__ import annotations
 
 import json
@@ -9,16 +9,71 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
-from backend.config import DB_PATH, STORAGE_DIR
+from backend.config import BASE_DIR, DATABASE_URL, DB_PATH, DEMO_MODE, IS_PRODUCTION
 from backend.security import (
-    encrypt_bytes,
     generate_totp_secret,
     hash_password,
     make_synthetic_pdf,
     sha256_hex,
 )
+from backend.storage import put_encrypted_document
 
+USE_POSTGRES = bool(DATABASE_URL)
 _DB_LOCK = threading.RLock()
+
+
+class HybridRow(dict):
+    """Row mapping supporting both column-name dict access and positional tuple indexing."""
+
+    def __init__(self, columns: list[str], values: tuple[Any, ...]):
+        super().__init__(zip(columns, values))
+        self._values = tuple(values)
+
+    def __getitem__(self, key: str | int) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return super().__getitem__(key)
+
+
+def _pg_row_factory(cursor):
+    if cursor.description is None:
+        return lambda values: values
+    cols = [d.name for d in cursor.description]
+    return lambda values: HybridRow(cols, values)
+
+
+class _PgCompatConnection:
+    """Thin wrapper around psycopg.Connection providing sqlite3-compatible .execute/.executemany."""
+
+    def __init__(self, pg_conn):
+        self._conn = pg_conn
+
+    @staticmethod
+    def _adapt_sql(sql: str) -> str:
+        return sql.replace("?", "%s")
+
+    def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()):
+        cur = self._conn.cursor()
+        cur.execute(self._adapt_sql(sql), params)
+        return cur
+
+    def executemany(self, sql: str, seq):
+        cur = self._conn.cursor()
+        cur.executemany(self._adapt_sql(sql), seq)
+        return cur
+
+    def executescript(self, sql: str) -> None:
+        with self._conn.cursor() as cur:
+            cur.execute(sql)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 def utc_now_iso() -> str:
@@ -33,7 +88,19 @@ def past_iso(days: int = 0, hours: int = 0) -> str:
     return (datetime.now(timezone.utc) - timedelta(days=days, hours=hours)).replace(microsecond=0).isoformat()
 
 
-def connect() -> sqlite3.Connection:
+def connect():
+    if USE_POSTGRES:
+        import psycopg
+
+        pg_conn = psycopg.connect(
+            DATABASE_URL,
+            autocommit=False,
+            connect_timeout=10,
+            prepare_threshold=None,
+            row_factory=_pg_row_factory,
+        )
+        return _PgCompatConnection(pg_conn)
+
     conn = sqlite3.connect(str(DB_PATH), check_same_thread=False, timeout=15)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
@@ -41,9 +108,18 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+class _NoopLock:
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+
 @contextmanager
-def get_db() -> Iterator[sqlite3.Connection]:
-    with _DB_LOCK:
+def get_db() -> Iterator[Any]:
+    lock = _DB_LOCK if not USE_POSTGRES else _NoopLock()
+    with lock:
         conn = connect()
         try:
             yield conn
@@ -95,7 +171,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   title TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
   org_id TEXT REFERENCES organizations(id),
   institution_id TEXT REFERENCES institutions(id),
   totp_secret TEXT NOT NULL,
@@ -153,6 +229,7 @@ CREATE TABLE IF NOT EXISTS documents (
   reviewer_comment TEXT NOT NULL DEFAULT '',
   reviewed_at TEXT,
   summary_points_json TEXT NOT NULL DEFAULT '[]',
+  expiry_date TEXT NOT NULL DEFAULT '2027-06-30',
   is_demo INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY (org_id, control_id) REFERENCES controls(org_id, id)
 );
@@ -233,7 +310,65 @@ BEGIN
   SELECT RAISE(ABORT, 'audit_events is strictly append-only; DELETE prohibited');
 END;
 
+CREATE TABLE IF NOT EXISTS vendors (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  criticality TEXT NOT NULL CHECK (criticality IN ('Critical', 'High', 'Medium', 'Low')),
+  data_classification TEXT NOT NULL DEFAULT 'Confidential',
+  contact_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  risk_score INTEGER NOT NULL DEFAULT 50,
+  risk_level TEXT NOT NULL DEFAULT 'Medium' CHECK (risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+  assessment_progress INTEGER NOT NULL DEFAULT 0,
+  next_reassessment TEXT NOT NULL,
+  passport_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Active',
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS remediation_tasks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  vendor_id TEXT REFERENCES vendors(id),
+  control_id TEXT,
+  document_id TEXT,
+  title TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  priority TEXT NOT NULL CHECK (priority IN ('Critical', 'High', 'Medium', 'Low')),
+  due_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Overdue')),
+  comments TEXT NOT NULL DEFAULT '',
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invitations (
+  token TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  org_id TEXT REFERENCES organizations(id),
+  invited_by TEXT REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  accepted_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_vendors_org ON vendors(org_id);
+CREATE INDEX IF NOT EXISTS idx_remediation_org ON remediation_tasks(org_id);
 CREATE INDEX IF NOT EXISTS idx_grants_lookup ON access_grants(org_id, institution_id, status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_docs_org_ctrl ON documents(org_id, control_id, version DESC);
 """
@@ -327,8 +462,8 @@ def _store_encrypted_pdf(file_title: str, lines: list[str]) -> tuple[str, str, i
     pdf_bytes = make_synthetic_pdf(file_title, lines)
     digest = sha256_hex(pdf_bytes)
     storage_key = f"{uuid.uuid4().hex}.enc"
-    (STORAGE_DIR / storage_key).write_bytes(encrypt_bytes(pdf_bytes))
-    return storage_key, digest, len(pdf_bytes)
+    stored_ref = put_encrypted_document(storage_key, pdf_bytes)
+    return stored_ref, digest, len(pdf_bytes)
 
 
 def append_audit(
@@ -391,7 +526,7 @@ def add_notification(
     conn.execute(
         """
         INSERT INTO notifications (id, org_id, institution_id, target_role, severity, title, message, is_read, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, FALSE, ?)
         """,
         (nid, org_id, institution_id, target_role, severity, title, message, ts),
     )
@@ -410,8 +545,16 @@ def add_notification(
 
 def init_db_and_seed() -> None:
     with get_db() as conn:
-        conn.executescript(SCHEMA_SQL)
-        count = conn.execute("SELECT COUNT(*) FROM organizations").fetchone()[0]
+        if USE_POSTGRES:
+            schema_file = BASE_DIR / "schema_postgres.sql"
+            conn.executescript(schema_file.read_text(encoding="utf-8"))
+        else:
+            conn.executescript(SCHEMA_SQL)
+
+        if IS_PRODUCTION and not DEMO_MODE:
+            return
+
+        count = conn.execute("SELECT COUNT(*) FROM organizations WHERE is_demo = TRUE").fetchone()[0]
         if count > 0:
             return
 
@@ -424,21 +567,21 @@ def init_db_and_seed() -> None:
                 "Payments & Treasury API Infrastructure", "Bengaluru & GIFT City, India",
                 "U72900KA2021PTC148209", "VS-IFSC-2026-0419", "Arjun Mehta · Co-Founder & CISO",
                 "arjun@finpay.demo", "42 employees", "AWS ap-south-1 (Mumbai) · DR ap-south-2 (Hyderabad)",
-                "verified", "26 Dec 2027", 1, now,
+                "verified", "26 Dec 2027", True, now,
             ),
             (
                 "org-clearledger", "ClearLedger Analytics Pvt. Ltd.", "ClearLedger", "CL",
                 "Reconciliation & AML Risk Engine", "Mumbai & GIFT City, India",
                 "U67190MH2022PTC381014", "VS-IFSC-2026-0522", "Kavita Sharma · Head of Security",
                 "kavita@clearledger.demo", "68 employees", "AWS ap-south-1 (Mumbai) · GCP asia-south1",
-                "verified", "14 Nov 2027", 1, now,
+                "verified", "14 Nov 2027", True, now,
             ),
             (
                 "org-vaultbridge", "VaultBridge Custody Tech", "VaultBridge", "VB",
                 "Digital Tokenization & Key Custody", "Hyderabad, India",
                 "U72200TG2023PTC172940", "VS-IFSC-2026-0603", "Raghav Menon · CTO",
                 "raghav@vaultbridge.demo", "29 employees", "Azure Central India (Pune)",
-                "pending_review", "30 Sep 2027", 1, now,
+                "pending_review", "30 Sep 2027", True, now,
             ),
         ]
         conn.executemany(
@@ -457,12 +600,12 @@ def init_db_and_seed() -> None:
             (
                 "inst-gift-bank", "GIFT IFSC Global Bank", "GG", "bg-slate-900 text-white",
                 "IFSC Banking Unit (IBU)", "Tower 1, GIFT City, Gandhinagar",
-                "IFSC/BU/2023-0041", "Priya Nair", "VP, Third-Party Risk Management", 1, now,
+                "IFSC/BU/2023-0041", "Priya Nair", "VP, Third-Party Risk Management", True, now,
             ),
             (
                 "inst-aurelia", "Aurelia Capital IFSC", "AC", "bg-blue-700 text-white",
                 "Broker-Dealer & Fund Management", "Brigade IFC, GIFT City",
-                "IFSC/BD/2024-0118", "Siddharth Rao", "Chief Compliance Officer", 1, now,
+                "IFSC/BD/2024-0118", "Siddharth Rao", "Chief Compliance Officer", True, now,
             ),
         ]
         conn.executemany(
@@ -491,7 +634,7 @@ def init_db_and_seed() -> None:
                 INSERT INTO users (
                   id, email, password_hash, full_name, title, role, org_id, institution_id,
                   totp_secret, mfa_enabled, is_active, failed_login_count, created_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, 0, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE, TRUE, 0, ?)
                 """,
                 (uid, email, pwh, fname, title, role, oid, iid, totp_sec, now),
             )
@@ -646,7 +789,7 @@ def init_db_and_seed() -> None:
                           id, org_id, control_id, version, file_name, content_type, size_bytes,
                           sha256, storage_key, uploaded_by, uploaded_at, review_status,
                           reviewer_id, reviewer_comment, reviewed_at, summary_points_json, is_demo
-                        ) VALUES (?, ?, ?, 1, ?, 'application/pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+                        ) VALUES (?, ?, ?, 1, ?, 'application/pdf', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, TRUE)
                         """,
                         (
                             doc_id, org_id, ctrl["id"], fname, size_b, digest, storage_key,
@@ -734,6 +877,18 @@ def init_db_and_seed() -> None:
             severity="info",
             title="2 Documents Awaiting Verification",
             message="ClearLedger VAPT attestation and VaultBridge MFA draft are queued for human review.",
+        )
+
+        from backend.demo_seed import seed_five_demo_customers
+        seed_five_demo_customers(
+            conn,
+            base_controls=BASE_CONTROLS,
+            store_pdf_fn=_store_encrypted_pdf,
+            append_audit_fn=append_audit,
+            add_notification_fn=add_notification,
+            now=now,
+            past_iso_fn=past_iso,
+            future_iso_fn=future_iso,
         )
 
         # Seed initial append-only Audit Events

@@ -18,13 +18,15 @@ from pydantic import BaseModel, Field
 
 from backend.ai_assistant import analyze_policy_text, extract_text_from_pdf_bytes
 from backend.config import (
+    ALLOWED_ORIGINS,
     DEMO_MODE,
     DOWNLOAD_TICKET_TTL_SECONDS,
+    ENABLE_API_DOCS,
+    IS_PRODUCTION,
     MAX_UPLOAD_BYTES,
     MFA_CHALLENGE_TTL_SECONDS,
     ROOT_DIR,
     SESSION_TTL_HOURS,
-    STORAGE_DIR,
 )
 from backend.db import (
     add_notification,
@@ -37,8 +39,6 @@ from backend.db import (
 from backend.realtime import ConnectedClient, hub
 from backend.security import (
     compute_totp,
-    decrypt_bytes,
-    encrypt_bytes,
     generate_totp_secret,
     hash_password,
     make_synthetic_pdf,
@@ -48,6 +48,7 @@ from backend.security import (
     verify_token,
     verify_totp,
 )
+from backend.storage import get_decrypted_document, put_encrypted_document
 
 
 @asynccontextmanager
@@ -61,6 +62,9 @@ app = FastAPI(
     description="Real-Time Cyber Passport & Zero-Trust Access Management Platform for GIFT IFSC",
     version="2.0.0",
     lifespan=lifespan,
+    docs_url="/docs" if ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if ENABLE_API_DOCS else None,
 )
 
 # Ensure DB exists even under serverless cold imports where lifespan might differ.
@@ -68,10 +72,10 @@ init_db_and_seed()
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 
@@ -83,16 +87,29 @@ def _client_ip(request: Request) -> str:
     return (request.headers.get("x-forwarded-for") or (request.client.host if request.client else "127.0.0.1")).split(",")[0].strip()
 
 
-def _parse_iso(ts: str | None) -> datetime | None:
+def _parse_iso(ts: str | datetime | None) -> datetime | None:
     if not ts:
         return None
+    if isinstance(ts, datetime):
+        return ts if ts.tzinfo is not None else ts.replace(tzinfo=timezone.utc)
     try:
-        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return dt
     except Exception:
         return None
+
+
+def _parse_json_col(val: Any, default: Any = None) -> Any:
+    if val is None:
+        return [] if default is None else default
+    if isinstance(val, (list, dict)):
+        return val
+    try:
+        return json.loads(val or "[]")
+    except Exception:
+        return [] if default is None else default
 
 
 def _expire_stale_grants(conn) -> list[dict[str, Any]]:
@@ -247,7 +264,7 @@ def _authorize_org_read(conn, user: dict[str, Any], org_id: str, request: Reques
     role = user["role"]
     if role == "admin" or role == "reviewer":
         return True, None
-    if role == "org_admin" and user["org_id"] == org_id:
+    if role in ("org_admin", "vendor_user") and user["org_id"] == org_id:
         return True, None
     if role == "bank_user" and user["institution_id"]:
         grant = _active_grant_for(conn, org_id, user["institution_id"])
@@ -288,10 +305,7 @@ def _document_allowed_by_grant(doc_id: str, grant: dict[str, Any] | None) -> boo
     if grant is None:
         return True
     if grant["scope"] == "document_specific":
-        try:
-            allowed = json.loads(grant.get("allowed_document_ids") or "[]")
-        except Exception:
-            allowed = []
+        allowed = _parse_json_col(grant.get("allowed_document_ids"), [])
         return doc_id in allowed
     return True
 
@@ -375,8 +389,8 @@ def health():
 
 @app.get("/api/auth/demo-accounts")
 def list_demo_accounts():
-    """Public demo switcher metadata — passwords are NOT returned from DB."""
-    if not DEMO_MODE:
+    """Preview-only role directory — never exposes passwords, TOTP secrets, or live codes."""
+    if not DEMO_MODE or IS_PRODUCTION:
         return {"demo_mode": False, "accounts": []}
     with get_db() as conn:
         rows = conn.execute(
@@ -396,7 +410,6 @@ def list_demo_accounts():
         ).fetchall()
     return {
         "demo_mode": True,
-        "demo_password_hint": "VendorShield!2026",
         "accounts": [dict(r) for r in rows],
     }
 
@@ -448,9 +461,7 @@ async def login(body: LoginRequest, request: Request):
                 "title": user["title"],
             },
         }
-        if DEMO_MODE:
-            # Exposes real TOTP secret + current live code ONLY in explicit DEMO_MODE so judges can test RFC 6238 TOTP smoothly.
-            resp["demo_totp_secret"] = user["totp_secret"]
+        if DEMO_MODE and not IS_PRODUCTION:
             resp["demo_current_totp"] = compute_totp(user["totp_secret"])
         return resp
 
@@ -492,7 +503,7 @@ async def verify_mfa(body: MfaVerifyRequest, request: Request):
         conn.execute(
             """
             INSERT INTO sessions (id, user_id, mfa_verified, ip_address, user_agent, created_at, expires_at)
-            VALUES (?, ?, 1, ?, ?, ?, ?)
+            VALUES (?, ?, TRUE, ?, ?, ?, ?)
             """,
             (sid, user["id"], ip, (request.headers.get("user-agent") or "")[:180], utc_now_iso(), expires),
         )
@@ -568,15 +579,57 @@ def live_metrics(user: dict[str, Any] = Depends(get_current_user)):
 
         recent_raw = conn.execute("SELECT * FROM audit_events ORDER BY created_at DESC LIMIT 8").fetchall()
         # Scope recent activity preview cleanly
-        if user["role"] == "org_admin":
+        if user["role"] in ("org_admin", "vendor_user"):
             recent_raw = conn.execute("SELECT * FROM audit_events WHERE org_id = ? OR user_id = ? ORDER BY created_at DESC LIMIT 8", (user["org_id"], user["id"])).fetchall()
         elif user["role"] == "bank_user":
             recent_raw = conn.execute("SELECT * FROM audit_events WHERE institution_id = ? OR user_id = ? ORDER BY created_at DESC LIMIT 8", (user["institution_id"], user["id"])).fetchall()
 
+        # Tenant-scoped vendor & remediation analytics
+        v_org = user["org_id"] if user["role"] in ("org_admin", "vendor_user") else None
+        v_rows = (
+            conn.execute("SELECT * FROM vendors WHERE org_id = ?", (v_org,)).fetchall()
+            if v_org else conn.execute("SELECT * FROM vendors").fetchall()
+        )
+        r_rows = (
+            conn.execute("SELECT * FROM remediation_tasks WHERE org_id = ?", (v_org,)).fetchall()
+            if v_org else conn.execute("SELECT * FROM remediation_tasks").fetchall()
+        )
+        d_rows = (
+            conn.execute("SELECT * FROM documents WHERE org_id = ?", (v_org,)).fetchall()
+            if v_org else conn.execute("SELECT * FROM documents").fetchall()
+        )
+
+    risk_dist = {"Critical": 0, "High": 0, "Medium": 0, "Low": 0}
+    cat_dist: dict[str, int] = {}
+    total_prog = 0
+    for v in v_rows:
+        rl = v["risk_level"]
+        risk_dist[rl] = risk_dist.get(rl, 0) + 1
+        cat_dist[v["category"]] = cat_dist.get(v["category"], 0) + 1
+        total_prog += int(v["assessment_progress"] or 0)
+
+    ev_dist = {"Approved": 0, "Pending": 0, "Rejected": 0}
+    expiring_docs = []
+    for d in d_rows:
+        st = d["review_status"]
+        ev_dist[st] = ev_dist.get(st, 0) + 1
+        if d.get("expiry_date"):
+            expiring_docs.append({
+                "id": d["id"],
+                "file_name": d["file_name"],
+                "control_id": d["control_id"],
+                "expiry_date": d["expiry_date"],
+                "review_status": d["review_status"],
+            })
+    expiring_docs.sort(key=lambda x: x["expiry_date"])
+
+    open_rem = sum(1 for r in r_rows if r["status"] in ("Open", "In Progress", "Overdue"))
+    overdue_rem = sum(1 for r in r_rows if r["status"] == "Overdue")
+
     return {
         "as_of": now_iso,
         "data_freshness": "LIVE_DB",
-        "demo_data": True,
+        "demo_data": DEMO_MODE,
         "ws_connected_clients": hub.count_active(),
         "indicators": {
             "total_organizations": total_orgs,
@@ -588,6 +641,16 @@ def live_metrics(user: dict[str, Any] = Depends(get_current_user)):
             "documents_awaiting_verification": docs_awaiting,
             "security_alerts": security_alerts,
             "active_sessions": active_sessions,
+        },
+        "vendor_stats": {
+            "total_vendors": len(v_rows),
+            "risk_distribution": risk_dist,
+            "category_distribution": cat_dist,
+            "avg_completion": round(total_prog / len(v_rows)) if v_rows else 0,
+            "open_remediations": open_rem,
+            "overdue_remediations": overdue_rem,
+            "evidence_distribution": ev_dist,
+            "upcoming_expiry": expiring_docs[:6],
         },
         "recent_activity": [dict(r) for r in recent_raw],
     }
@@ -613,7 +676,7 @@ def list_organizations(q: str = "", user: dict[str, Any] = Depends(get_current_u
             item["approved_count"] = bd["approved_count"]
             item["total_controls"] = len(ctrls)
 
-            if user["role"] == "org_admin" and r["id"] != user["org_id"]:
+            if user["role"] in ("org_admin", "vendor_user") and r["id"] != user["org_id"]:
                 # Strict cross-org isolation: only return minimal directory notice or omit private score
                 continue
             if user["role"] == "bank_user":
@@ -665,10 +728,7 @@ def get_passport(org_id: str, request: Request, user: dict[str, Any] = Depends(g
             if not _document_allowed_by_grant(d["id"], grant):
                 continue
             dd = dict(d)
-            try:
-                dd["summary_points"] = json.loads(dd.pop("summary_points_json") or "[]")
-            except Exception:
-                dd["summary_points"] = []
+            dd["summary_points"] = _parse_json_col(dd.pop("summary_points_json", None), [])
             docs_by_ctrl.setdefault(dd["control_id"], []).append(dd)
 
         controls = []
@@ -777,7 +837,7 @@ async def upload_document(
 
     digest = sha256_hex(pdf_bytes)
     storage_key = f"{uuid.uuid4().hex}.enc"
-    (STORAGE_DIR / storage_key).write_bytes(encrypt_bytes(pdf_bytes))
+    stored_ref = put_encrypted_document(storage_key, pdf_bytes)
 
     with get_db() as conn:
         ctrl = conn.execute("SELECT * FROM controls WHERE org_id = ? AND id = ?", (org_id, control_id)).fetchone()
@@ -795,9 +855,9 @@ async def upload_document(
             INSERT INTO documents (
               id, org_id, control_id, version, file_name, content_type, size_bytes,
               sha256, storage_key, uploaded_by, uploaded_at, review_status, summary_points_json, is_demo
-            ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, ?, ?, 'Pending', ?, 1)
+            ) VALUES (?, ?, ?, ?, ?, 'application/pdf', ?, ?, ?, ?, ?, 'Pending', ?, ?)
             """,
-            (doc_id, org_id, control_id, next_ver, safe_name, len(pdf_bytes), digest, storage_key, user["id"], now, json.dumps(summary_pts)),
+            (doc_id, org_id, control_id, next_ver, safe_name, len(pdf_bytes), digest, stored_ref, user["id"], now, json.dumps(summary_pts), not IS_PRODUCTION),
         )
         # Uploading a document sets control to Pending — NEVER auto-approved!
         conn.execute(
@@ -901,10 +961,9 @@ def download_document(ticket: str = Query(...), request: Request = None):
         if not _document_allowed_by_grant(doc_id, grant):
             raise HTTPException(status_code=403, detail="Document access revoked or out of scope.")
 
-        enc_path = STORAGE_DIR / doc["storage_key"]
-        if not enc_path.exists():
+        pdf_bytes = get_decrypted_document(doc["storage_key"])
+        if pdf_bytes is None:
             raise HTTPException(status_code=404, detail="Encrypted blob missing from private storage.")
-        pdf_bytes = decrypt_bytes(enc_path.read_bytes())
 
         append_audit(
             conn,
@@ -953,10 +1012,7 @@ def reviewer_queue(user: dict[str, Any] = Depends(get_current_user)):
         for r in pending_docs:
             dd = dict(r)
             dd.pop("storage_key", None)
-            try:
-                dd["summary_points"] = json.loads(dd.pop("summary_points_json") or "[]")
-            except Exception:
-                dd["summary_points"] = []
+            dd["summary_points"] = _parse_json_col(dd.pop("summary_points_json", None), [])
             docs.append(dd)
     return {"documents": docs}
 
@@ -1165,7 +1221,7 @@ async def decide_access_request(
             grant_id = f"GRT-{uuid.uuid4().hex[:8].upper()}"
             dur = body.duration_days or req_row["duration_days"]
             scope = body.scope or req_row["scope"]
-            allowed_docs = body.allowed_document_ids if body.allowed_document_ids is not None else json.loads(req_row["allowed_document_ids"] or "[]")
+            allowed_docs = body.allowed_document_ids if body.allowed_document_ids is not None else _parse_json_col(req_row["allowed_document_ids"], [])
             expires_at = future_iso(days=dur)
             conn.execute(
                 """
@@ -1348,9 +1404,8 @@ def ai_analyze(body: AiAnalyzeRequest, request: Request, user: dict[str, Any] = 
             _, grant = _authorize_org_read(conn, user, doc["org_id"], request)
             if not _document_allowed_by_grant(doc["id"], grant):
                 raise HTTPException(status_code=403, detail="Document not permitted under your active grant.")
-            enc_path = STORAGE_DIR / doc["storage_key"]
-            if enc_path.exists():
-                pdf_bytes = decrypt_bytes(enc_path.read_bytes())
+            pdf_bytes = get_decrypted_document(doc["storage_key"])
+            if pdf_bytes is not None:
                 text = extract_text_from_pdf_bytes(pdf_bytes)
                 source_name = doc["file_name"]
                 target_org = doc["org_id"]
@@ -1408,41 +1463,83 @@ def get_notifications(user: dict[str, Any] = Depends(get_current_user)):
 @app.post("/api/notifications/{notif_id}/read")
 def mark_notification_read(notif_id: str, user: dict[str, Any] = Depends(get_current_user)):
     with get_db() as conn:
-        conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ?", (notif_id,))
+        conn.execute("UPDATE notifications SET is_read = TRUE WHERE id = ?", (notif_id,))
     return {"ok": True}
+
+
+def _is_demo_user(user: dict[str, Any]) -> bool:
+    return str(user.get("email") or "").lower().endswith(".demo")
+
+
+def _assert_demo_isolation(conn, user: dict[str, Any], target_org_id: str) -> None:
+    """Demo accounts can NEVER access real customer (is_demo = FALSE) organizations."""
+    if not _is_demo_user(user):
+        return
+    row = conn.execute("SELECT is_demo FROM organizations WHERE id = ?", (target_org_id,)).fetchone()
+    if row and not bool(row["is_demo"]):
+        raise HTTPException(status_code=403, detail="Demo isolation enforced: demo accounts cannot access real customer organizations.")
 
 
 @app.get("/api/admin/overview")
 def admin_overview(user: dict[str, Any] = Depends(get_current_user)):
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Platform Administrator role required.")
+    is_demo = _is_demo_user(user)
     with get_db() as conn:
         _expire_stale_grants(conn)
-        orgs = [dict(r) for r in conn.execute("SELECT * FROM organizations ORDER BY created_at DESC").fetchall()]
-        insts = [dict(r) for r in conn.execute("SELECT * FROM institutions ORDER BY created_at DESC").fetchall()]
-        users = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT id, email, full_name, title, role, org_id, institution_id, mfa_enabled, is_active, failed_login_count, last_login_at FROM users ORDER BY role, email"
-            ).fetchall()
-        ]
-        sessions = [
-            dict(r)
-            for r in conn.execute(
-                """
-                SELECT s.id, s.user_id, s.mfa_verified, s.ip_address, s.created_at, s.expires_at, s.revoked_at,
-                       u.email, u.full_name, u.role
-                FROM sessions s JOIN users u ON u.id = s.user_id
-                ORDER BY s.created_at DESC LIMIT 30
-                """
-            ).fetchall()
-        ]
-        security_events = [
-            dict(r)
-            for r in conn.execute(
-                "SELECT * FROM audit_events WHERE outcome = 'DENY' OR severity IN ('critical', 'warning') ORDER BY created_at DESC LIMIT 30"
-            ).fetchall()
-        ]
+        if is_demo:
+            orgs = [dict(r) for r in conn.execute("SELECT * FROM organizations WHERE is_demo = TRUE ORDER BY created_at DESC").fetchall()]
+            insts = [dict(r) for r in conn.execute("SELECT * FROM institutions WHERE is_demo = TRUE ORDER BY created_at DESC").fetchall()]
+            users = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, email, full_name, title, role, org_id, institution_id, mfa_enabled, is_active, failed_login_count, last_login_at FROM users WHERE LOWER(email) LIKE '%.demo' ORDER BY role, email"
+                ).fetchall()
+            ]
+            sessions = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT s.id, s.user_id, s.mfa_verified, s.ip_address, s.created_at, s.expires_at, s.revoked_at,
+                           u.email, u.full_name, u.role
+                    FROM sessions s JOIN users u ON u.id = s.user_id
+                    WHERE LOWER(u.email) LIKE '%.demo'
+                    ORDER BY s.created_at DESC LIMIT 30
+                    """
+                ).fetchall()
+            ]
+            security_events = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM audit_events WHERE (outcome = 'DENY' OR severity IN ('critical', 'warning')) AND (LOWER(COALESCE(user_email, '')) LIKE '%.demo' OR org_id IN (SELECT id FROM organizations WHERE is_demo = TRUE)) ORDER BY created_at DESC LIMIT 30"
+                ).fetchall()
+            ]
+        else:
+            orgs = [dict(r) for r in conn.execute("SELECT * FROM organizations ORDER BY created_at DESC").fetchall()]
+            insts = [dict(r) for r in conn.execute("SELECT * FROM institutions ORDER BY created_at DESC").fetchall()]
+            users = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT id, email, full_name, title, role, org_id, institution_id, mfa_enabled, is_active, failed_login_count, last_login_at FROM users ORDER BY role, email"
+                ).fetchall()
+            ]
+            sessions = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT s.id, s.user_id, s.mfa_verified, s.ip_address, s.created_at, s.expires_at, s.revoked_at,
+                           u.email, u.full_name, u.role
+                    FROM sessions s JOIN users u ON u.id = s.user_id
+                    ORDER BY s.created_at DESC LIMIT 30
+                    """
+                ).fetchall()
+            ]
+            security_events = [
+                dict(r)
+                for r in conn.execute(
+                    "SELECT * FROM audit_events WHERE outcome = 'DENY' OR severity IN ('critical', 'warning') ORDER BY created_at DESC LIMIT 30"
+                ).fetchall()
+            ]
     return {
         "organizations": orgs,
         "institutions": insts,
@@ -1462,9 +1559,11 @@ def admin_toggle_user(target_user_id: str, request: Request, user: dict[str, Any
         row = conn.execute("SELECT * FROM users WHERE id = ?", (target_user_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="User not found.")
-        next_state = 0 if row["is_active"] else 1
+        if _is_demo_user(user) and not str(row["email"]).lower().endswith(".demo"):
+            raise HTTPException(status_code=403, detail="Demo Platform Owner cannot modify real customer users.")
+        next_state = not bool(row["is_active"])
         conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (next_state, target_user_id))
-        if next_state == 0:
+        if not next_state:
             conn.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (utc_now_iso(), target_user_id))
         append_audit(
             conn,
@@ -1478,11 +1577,40 @@ def admin_toggle_user(target_user_id: str, request: Request, user: dict[str, Any
     return {"user_id": target_user_id, "is_active": bool(next_state)}
 
 
+class RoleUpdateRequest(BaseModel):
+    role: str = Field(..., pattern="^(org_admin|vendor_user|reviewer|bank_user|admin)$")
+
+
+@app.patch("/api/admin/users/{target_user_id}/role")
+def admin_update_user_role(target_user_id: str, body: RoleUpdateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    if user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Platform Administrator role required.")
+    with get_db() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (target_user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="User not found.")
+        if _is_demo_user(user) and not str(row["email"]).lower().endswith(".demo"):
+            raise HTTPException(status_code=403, detail="Demo Platform Owner cannot modify real customer roles.")
+        conn.execute("UPDATE users SET role = ? WHERE id = ?", (body.role, target_user_id))
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            action="USER_ROLE_UPDATED", resource=f"user:{target_user_id}",
+            purpose="Role governance", outcome="ALLOW", severity="info",
+            details=f"Updated {row['email']} role -> {body.role}.",
+            ip_address=_client_ip(request),
+        )
+    return {"user_id": target_user_id, "role": body.role}
+
+
 @app.post("/api/admin/sessions/{session_id}/revoke")
 def admin_revoke_session(session_id: str, request: Request, user: dict[str, Any] = Depends(get_current_user)):
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Platform Administrator role required.")
     with get_db() as conn:
+        if _is_demo_user(user):
+            sess_u = conn.execute("SELECT u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?", (session_id,)).fetchone()
+            if sess_u and not str(sess_u["email"]).lower().endswith(".demo"):
+                raise HTTPException(status_code=403, detail="Demo Platform Owner cannot revoke real customer sessions.")
         conn.execute("UPDATE sessions SET revoked_at = ? WHERE id = ?", (utc_now_iso(), session_id))
         append_audit(
             conn,
@@ -1499,10 +1627,11 @@ def admin_revoke_session(session_id: str, request: Request, user: dict[str, Any]
 def admin_create_org(body: CreateOrgRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
     if user["role"] != "admin":
         raise HTTPException(status_code=403, detail="Platform Administrator role required.")
+    is_demo_org = _is_demo_user(user)
     slug = re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")[:18]
     org_id = f"org-{slug}-{uuid.uuid4().hex[:4]}"
     initials = "".join(w[0] for w in body.name.split()[:2]).upper() or "VS"
-    passport_id = f"VS-IFSC-2026-{uuid.uuid4().hex[:4].upper()}"
+    passport_id = f"VS-CUST-2026-{uuid.uuid4().hex[:4].upper()}"
     now = utc_now_iso()
     with get_db() as conn:
         conn.execute(
@@ -1511,9 +1640,9 @@ def admin_create_org(body: CreateOrgRequest, request: Request, user: dict[str, A
               id, name, short_name, initials, category, location, cin, passport_id,
               primary_contact, email, employees, cloud_region, verification_status,
               valid_until, is_demo, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending Assignment', ?, '—', ?, 'pending_review', '26 Dec 2027', 1, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Pending Assignment', ?, '—', ?, 'pending_review', '26 Dec 2027', ?, ?)
             """,
-            (org_id, body.name.strip(), body.name.split()[0], initials, body.category, body.location, body.cin, passport_id, f"security@{slug}.demo", body.cloud_region, now),
+            (org_id, body.name.strip(), body.name.split()[0], initials, body.category, body.location, body.cin, passport_id, f"security@{slug}.com", body.cloud_region, is_demo_org, now),
         )
         from backend.db import BASE_CONTROLS
         for ctrl in BASE_CONTROLS:
@@ -1548,8 +1677,8 @@ async def ws_events(websocket: WebSocket, token: str = Query(...)):
         await websocket.close(code=4401)
         return
     with get_db() as conn:
-        sess = conn.execute("SELECT * FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND mfa_verified = 1", (payload["sid"], payload["sub"])).fetchone()
-        user_row = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = 1", (payload["sub"],)).fetchone()
+        sess = conn.execute("SELECT * FROM sessions WHERE id = ? AND user_id = ? AND revoked_at IS NULL AND mfa_verified = TRUE", (payload["sid"], payload["sub"])).fetchone()
+        user_row = conn.execute("SELECT * FROM users WHERE id = ? AND is_active = TRUE", (payload["sub"],)).fetchone()
     if not sess or not user_row:
         await websocket.close(code=4403)
         return
@@ -1573,6 +1702,594 @@ async def ws_events(websocket: WebSocket, token: str = Query(...)):
         await hub.disconnect(websocket)
     except Exception:
         await hub.disconnect(websocket)
+
+
+# ---------------------------------------------------------------------------
+# Hackathon Demo Access (5 Isolated Organizations + Role Demo Accounts)
+# ---------------------------------------------------------------------------
+
+_AUTH_RATE_BUCKETS: dict[str, list[float]] = {}
+
+
+def _check_rate_limit(key: str, limit: int = 20, window_s: int = 60) -> None:
+    now_t = time.time()
+    hits = [t for t in _AUTH_RATE_BUCKETS.get(key, []) if now_t - t < window_s]
+    if len(hits) >= limit:
+        raise HTTPException(status_code=429, detail="Too many authentication attempts. Please wait a minute.")
+    hits.append(now_t)
+    _AUTH_RATE_BUCKETS[key] = hits
+
+
+class DemoEnterRequest(BaseModel):
+    email: str
+
+
+class CustomerLoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class RegisterOrgRequest(BaseModel):
+    org_name: str = Field(..., min_length=2, max_length=120)
+    category: str = "Financial / Cloud SaaS"
+    location: str = "India"
+    full_name: str = Field(..., min_length=2, max_length=100)
+    email: str
+    password: str = Field(..., min_length=8, max_length=128)
+
+
+class InvitationCreateRequest(BaseModel):
+    email: str
+    full_name: str
+    role: str = Field("org_admin", pattern="^(org_admin|vendor_user|reviewer|bank_user)$")
+    org_id: str | None = None
+
+
+class InvitationAcceptRequest(BaseModel):
+    token: str
+    password: str = Field(..., min_length=8, max_length=128)
+    full_name: str | None = None
+
+
+class PasswordResetRequest(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    token: str
+    new_password: str = Field(..., min_length=8, max_length=128)
+
+
+class VendorCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    category: str = "Cloud SaaS"
+    criticality: str = Field("High", pattern="^(Critical|High|Medium|Low)$")
+    data_classification: str = "Confidential"
+    contact_name: str = "Security Lead"
+    contact_email: str = "security@vendor.example"
+    org_id: str | None = None
+
+
+class VendorUpdateRequest(BaseModel):
+    criticality: str | None = Field(None, pattern="^(Critical|High|Medium|Low)$")
+    data_classification: str | None = None
+    assessment_progress: int | None = Field(None, ge=0, le=100)
+    risk_score: int | None = Field(None, ge=0, le=100)
+    status: str | None = None
+
+
+class RemediationCreateRequest(BaseModel):
+    vendor_id: str | None = None
+    control_id: str | None = None
+    document_id: str | None = None
+    title: str = Field(..., min_length=3, max_length=200)
+    owner: str = "Security Team"
+    priority: str = Field("High", pattern="^(Critical|High|Medium|Low)$")
+    due_date: str = "2027-02-15"
+    comments: str = ""
+    org_id: str | None = None
+
+
+class RemediationUpdateRequest(BaseModel):
+    status: str | None = Field(None, pattern="^(Open|In Progress|Resolved|Overdue)$")
+    priority: str | None = Field(None, pattern="^(Critical|High|Medium|Low)$")
+    owner: str | None = None
+    due_date: str | None = None
+    comments: str | None = None
+
+
+def _issue_session_for_user(conn, user_row, ip: str, user_agent: str, action: str, details: str) -> dict[str, Any]:
+    sid = f"SES-{uuid.uuid4().hex[:12].upper()}"
+    expires = future_iso(hours=SESSION_TTL_HOURS)
+    conn.execute(
+        """
+        INSERT INTO sessions (id, user_id, mfa_verified, ip_address, user_agent, created_at, expires_at)
+        VALUES (?, ?, TRUE, ?, ?, ?, ?)
+        """,
+        (sid, user_row["id"], ip, user_agent[:180], utc_now_iso(), expires),
+    )
+    conn.execute("UPDATE users SET last_login_at = ?, failed_login_count = 0 WHERE id = ?", (utc_now_iso(), user_row["id"]))
+    append_audit(
+        conn,
+        user_id=user_row["id"], user_email=user_row["email"], role=user_row["role"],
+        org_id=user_row["org_id"], institution_id=user_row["institution_id"],
+        action=action, resource=f"session:{sid}",
+        purpose="Authenticated session established",
+        outcome="ALLOW", severity="success",
+        details=details, ip_address=ip,
+    )
+    token = sign_token({
+        "typ": "session",
+        "sub": user_row["id"],
+        "sid": sid,
+        "role": user_row["role"],
+        "exp": int(time.time()) + SESSION_TTL_HOURS * 3600,
+    })
+    sanitized = _sanitize_user(user_row)
+    sanitized["session_id"] = sid
+    return {"access_token": token, "token_type": "bearer", "expires_at": expires, "user": sanitized}
+
+
+def _resolve_scoped_org(user: dict[str, Any], requested_org_id: str | None) -> str:
+    if user["role"] in ("org_admin", "vendor_user"):
+        if requested_org_id and requested_org_id != user["org_id"]:
+            raise HTTPException(status_code=403, detail="Cross-organization access denied.")
+        return user["org_id"]
+    if requested_org_id:
+        return requested_org_id
+    return "org-apex"
+
+
+@app.get("/api/demo/organizations")
+def list_demo_organizations():
+    """Returns the 5 independent demo organizations & role accounts when DEMO_MODE is enabled."""
+    if not DEMO_MODE:
+        return {"demo_mode": False, "organizations": [], "roles": []}
+
+    from backend.demo_seed import DEMO_CUSTOMER_PASSWORD, FIVE_DEMO_ORGS
+
+    with get_db() as conn:
+        orgs_out = []
+        for cfg in FIVE_DEMO_ORGS:
+            v_cnt = conn.execute("SELECT COUNT(*) FROM vendors WHERE org_id = ?", (cfg["id"],)).fetchone()[0]
+            orgs_out.append({
+                "id": cfg["id"],
+                "name": cfg["name"],
+                "industry": cfg["category"],
+                "location": cfg["location"],
+                "vendor_count": v_cnt,
+                "demo_email": cfg["email"],
+                "demo_password": DEMO_CUSTOMER_PASSWORD,
+                "admin_name": cfg["admin_name"],
+                "is_demo": True,
+            })
+        roles_out = [
+            {"role": "admin", "label": "Platform Owner (Demo)", "email": "owner@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Organizations Only"},
+            {"role": "reviewer", "label": "Assurance Reviewer", "email": "reviewer@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Compliance Desk"},
+            {"role": "vendor_user", "label": "Vendor User", "email": "vendor@apex.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Apex Financial Services"},
+        ]
+    return {"demo_mode": True, "organizations": orgs_out, "roles": roles_out}
+
+
+@app.post("/api/demo/enter")
+def enter_demo_session(body: DemoEnterRequest, request: Request):
+    """One-click demo access via backend-validated demo session (strictly .demo accounts)."""
+    if not DEMO_MODE:
+        raise HTTPException(status_code=403, detail="Demo mode is disabled.")
+    email = body.email.strip().lower()
+    if not email.endswith(".demo"):
+        raise HTTPException(status_code=403, detail="One-click demo access is restricted to isolated .demo accounts.")
+    ip = _client_ip(request)
+    with get_db() as conn:
+        user = conn.execute("SELECT * FROM users WHERE LOWER(email) = ? AND is_active = TRUE", (email,)).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="Demo account not found.")
+        return _issue_session_for_user(
+            conn, user, ip, request.headers.get("user-agent") or "",
+            "DEMO_SESSION_STARTED", f"Isolated demo session started for {email} (DEMO DATA).",
+        )
+
+
+@app.post("/api/demo/reset")
+def reset_demo_workspace(user: dict[str, Any] = Depends(get_current_user)):
+    """Safely resets only demo-added vendors/remediations without touching real customer data or audit logs."""
+    if not DEMO_MODE:
+        raise HTTPException(status_code=403, detail="Demo reset is disabled.")
+    if not _is_demo_user(user) and user["role"] != "admin":
+        raise HTTPException(status_code=403, detail="Demo reset requires a demo or admin session.")
+    with get_db() as conn:
+        conn.execute("UPDATE remediation_tasks SET status = 'Open' WHERE is_demo = TRUE AND id LIKE 'REM-%' AND status = 'Resolved'")
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            action="DEMO_DATA_RESET", resource="demo:sandbox",
+            purpose="Hackathon demo reset", outcome="INFO", severity="info",
+            details="Reset demo remediation states; real customer records untouched.",
+        )
+    return {"status": "ok", "message": "Demo sandbox reset (real customer data untouched)."}
+
+
+@app.post("/api/auth/customer/login")
+def customer_login(body: CustomerLoginRequest, request: Request):
+    """Standard email/password customer authentication (Argon2id/PBKDF2 verified, rate-limited)."""
+    ip = _client_ip(request)
+    _check_rate_limit(f"login:{ip}")
+    email = body.email.strip().lower()
+    with get_db() as conn:
+        user = conn.execute("SELECT * FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+        if not user or not user["is_active"] or not verify_password(body.password, user["password_hash"]):
+            if user:
+                conn.execute("UPDATE users SET failed_login_count = failed_login_count + 1 WHERE id = ?", (user["id"],))
+            append_audit(
+                conn,
+                user_id=user["id"] if user else None,
+                user_email=email,
+                role=user["role"] if user else None,
+                org_id=user["org_id"] if user else None,
+                action="CUSTOMER_LOGIN_FAILED", resource="auth:customer",
+                purpose="Customer authentication", outcome="DENY", severity="warning",
+                details="Invalid customer email or password.", ip_address=ip,
+            )
+            raise HTTPException(status_code=401, detail="Invalid email or password.")
+        return _issue_session_for_user(
+            conn, user, ip, request.headers.get("user-agent") or "",
+            "CUSTOMER_LOGIN_SUCCESS", f"Customer authenticated via password ({email}).",
+        )
+
+
+@app.post("/api/auth/register-org")
+def register_customer_org(body: RegisterOrgRequest, request: Request):
+    """Self-service customer organization registration with Argon2id password hashing."""
+    ip = _client_ip(request)
+    _check_rate_limit(f"reg:{ip}", limit=10)
+    email = body.email.strip().lower()
+    now = utc_now_iso()
+    slug = re.sub(r"[^a-z0-9]+", "-", body.org_name.lower()).strip("-")[:18] or "customer"
+    org_id = f"org-{slug}-{uuid.uuid4().hex[:4]}"
+    uid = f"usr-{uuid.uuid4().hex[:8]}"
+    initials = "".join(w[0] for w in body.org_name.split()[:2]).upper() or "VS"
+    passport_id = f"VS-CUST-2026-{uuid.uuid4().hex[:4].upper()}"
+    pw_hash = hash_password(body.password)
+
+    with get_db() as conn:
+        existing = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="An account with this email already exists.")
+        conn.execute(
+            """
+            INSERT INTO organizations (
+              id, name, short_name, initials, category, location, cin, passport_id,
+              primary_contact, email, employees, cloud_region, verification_status,
+              valid_until, is_demo, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '—', 'AWS ap-south-1 (Mumbai)', 'pending_review', '31 Dec 2027', FALSE, ?)
+            """,
+            (org_id, body.org_name.strip(), body.org_name.split()[0], initials, body.category, body.location, f"CUST-{uuid.uuid4().hex[:6].upper()}", passport_id, body.full_name.strip(), email, now),
+        )
+        from backend.db import BASE_CONTROLS
+        for ctrl in BASE_CONTROLS:
+            conn.execute(
+                """
+                INSERT INTO controls (
+                  id, org_id, title, domain, weight, ifsca_clause, rbi_tag, requirement,
+                  evidence_hint, review_status, verification_mode, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Missing', 'human_review', ?)
+                """,
+                (ctrl["id"], org_id, ctrl["title"], ctrl["domain"], ctrl["weight"], ctrl["ifsca_clause"], ctrl["rbi_tag"], ctrl["requirement"], ctrl["evidence_hint"], now),
+            )
+        conn.execute(
+            """
+            INSERT INTO users (
+              id, email, password_hash, full_name, title, role, org_id, institution_id,
+              totp_secret, mfa_enabled, is_active, failed_login_count, created_at
+            ) VALUES (?, ?, ?, ?, 'Organization Administrator', 'org_admin', ?, NULL, ?, FALSE, TRUE, 0, ?)
+            """,
+            (uid, email, pw_hash, body.full_name.strip(), org_id, generate_totp_secret(), now),
+        )
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return _issue_session_for_user(
+            conn, user_row, ip, request.headers.get("user-agent") or "",
+            "CUSTOMER_ORG_REGISTERED", f"Registered organization {body.org_name.strip()} ({passport_id}).",
+        )
+
+
+@app.get("/api/auth/invitations")
+def list_invitations(user: dict[str, Any] = Depends(get_current_user)):
+    if user["role"] not in ("admin", "org_admin"):
+        raise HTTPException(status_code=403, detail="Authorization required.")
+    with get_db() as conn:
+        if user["role"] == "admin" and not _is_demo_user(user):
+            rows = conn.execute("SELECT token, email, full_name, role, org_id, expires_at, accepted_at, created_at FROM invitations ORDER BY created_at DESC LIMIT 30").fetchall()
+        else:
+            target_org = _resolve_scoped_org(user, user.get("org_id"))
+            rows = conn.execute("SELECT token, email, full_name, role, org_id, expires_at, accepted_at, created_at FROM invitations WHERE org_id = ? ORDER BY created_at DESC LIMIT 30", (target_org,)).fetchall()
+    return {"invitations": [dict(r) for r in rows]}
+
+
+@app.delete("/api/auth/invitations/{token}")
+def revoke_invitation(token: str, user: dict[str, Any] = Depends(get_current_user)):
+    if user["role"] not in ("admin", "org_admin"):
+        raise HTTPException(status_code=403, detail="Authorization required.")
+    with get_db() as conn:
+        inv = conn.execute("SELECT * FROM invitations WHERE token = ?", (token,)).fetchone()
+        if not inv:
+            raise HTTPException(status_code=404, detail="Invitation not found.")
+        if user["role"] != "admin" and inv["org_id"] != user["org_id"]:
+            raise HTTPException(status_code=403, detail="Cross-organization revocation denied.")
+        conn.execute("DELETE FROM invitations WHERE token = ?", (token,))
+    return {"revoked": True, "token": token}
+
+
+@app.post("/api/auth/invitations")
+def create_invitation(body: InvitationCreateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    """Create a single-use, time-limited (48h) invitation for an org admin, employee, or vendor user."""
+    if user["role"] not in ("admin", "org_admin"):
+        raise HTTPException(status_code=403, detail="Only Platform Owners or Organization Admins can send invitations.")
+    target_org = _resolve_scoped_org(user, body.org_id)
+    with get_db() as conn:
+        _assert_demo_isolation(conn, user, target_org)
+    email = body.email.strip().lower()
+    token = f"INV-{uuid.uuid4().hex[:16].upper()}"
+    expires = future_iso(hours=48)
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO invitations (token, email, full_name, role, org_id, invited_by, expires_at, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (token, email, body.full_name.strip(), body.role, target_org, user["id"], expires, utc_now_iso()),
+        )
+        append_audit(
+            conn,
+            user_id=user["id"], user_email=user["email"], role=user["role"],
+            org_id=target_org, action="INVITATION_CREATED", resource=f"invite:{email}",
+            purpose="Authorized user onboarding", outcome="ALLOW", severity="info",
+            details=f"Issued single-use 48h invitation for {email} as {body.role}.",
+            ip_address=_client_ip(request),
+        )
+    return {"token": token, "email": email, "role": body.role, "org_id": target_org, "expires_at": expires}
+
+
+@app.post("/api/auth/invitations/accept")
+def accept_invitation(body: InvitationAcceptRequest, request: Request):
+    """Accept a single-use invitation and set password (hashed with Argon2id)."""
+    ip = _client_ip(request)
+    now = utc_now_iso()
+    with get_db() as conn:
+        inv = conn.execute("SELECT * FROM invitations WHERE token = ?", (body.token.strip(),)).fetchone()
+        if not inv or inv["accepted_at"] is not None:
+            raise HTTPException(status_code=400, detail="Invalid or already used invitation token.")
+        exp_dt = _parse_iso(inv["expires_at"])
+        if not exp_dt or exp_dt <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="Invitation token has expired.")
+        existing = conn.execute("SELECT id FROM users WHERE LOWER(email) = ?", (inv["email"].lower(),)).fetchone()
+        if existing:
+            raise HTTPException(status_code=409, detail="User already exists for this email.")
+
+        uid = f"usr-{uuid.uuid4().hex[:8]}"
+        fname = (body.full_name or inv["full_name"]).strip()
+        conn.execute(
+            """
+            INSERT INTO users (
+              id, email, password_hash, full_name, title, role, org_id, institution_id,
+              totp_secret, mfa_enabled, is_active, failed_login_count, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, FALSE, TRUE, 0, ?)
+            """,
+            (uid, inv["email"].lower(), hash_password(body.password), fname, role_title := inv["role"].replace("_", " ").title(), inv["role"], inv["org_id"], generate_totp_secret(), now),
+        )
+        conn.execute("UPDATE invitations SET accepted_at = ? WHERE token = ?", (now, inv["token"]))
+        user_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
+        return _issue_session_for_user(
+            conn, user_row, ip, request.headers.get("user-agent") or "",
+            "INVITATION_ACCEPTED", f"Accepted invitation for {inv['email']} ({role_title}).",
+        )
+
+
+@app.post("/api/auth/password-reset/request")
+def request_password_reset(body: PasswordResetRequest, request: Request):
+    ip = _client_ip(request)
+    _check_rate_limit(f"pwreset:{ip}", limit=10)
+    email = body.email.strip().lower()
+    with get_db() as conn:
+        user = conn.execute("SELECT id, email FROM users WHERE LOWER(email) = ?", (email,)).fetchone()
+        if user:
+            token = f"RST-{uuid.uuid4().hex[:16].upper()}"
+            conn.execute(
+                "INSERT INTO password_resets (token, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+                (token, user["id"], future_iso(minutes=30), utc_now_iso()),
+            )
+            append_audit(
+                conn, user_id=user["id"], user_email=user["email"],
+                action="PASSWORD_RESET_REQUESTED", resource=f"user:{user['id']}",
+                outcome="INFO", severity="info", details="Single-use password reset token generated.", ip_address=ip,
+            )
+            if not IS_PRODUCTION:
+                return {"status": "ok", "message": "Password reset instructions issued.", "dev_reset_token": token}
+    return {"status": "ok", "message": "If an account exists for that email, reset instructions have been issued."}
+
+
+@app.post("/api/auth/password-reset/confirm")
+def confirm_password_reset(body: PasswordResetConfirmRequest, request: Request):
+    now = utc_now_iso()
+    with get_db() as conn:
+        rst = conn.execute("SELECT * FROM password_resets WHERE token = ?", (body.token.strip(),)).fetchone()
+        if not rst or rst["used_at"] is not None:
+            raise HTTPException(status_code=400, detail="Invalid or already used reset token.")
+        exp_dt = _parse_iso(rst["expires_at"])
+        if not exp_dt or exp_dt <= datetime.now(timezone.utc):
+            raise HTTPException(status_code=400, detail="Password reset token has expired.")
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(body.new_password), rst["user_id"]))
+        conn.execute("UPDATE password_resets SET used_at = ? WHERE token = ?", (now, rst["token"]))
+        conn.execute("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", (now, rst["user_id"]))
+    return {"status": "ok", "message": "Password updated successfully. Please sign in."}
+
+
+@app.get("/api/vendors")
+def list_vendors(org_id: str | None = None, user: dict[str, Any] = Depends(get_current_user)):
+    """Tenant-isolated vendor portfolio."""
+    target_org = _resolve_scoped_org(user, org_id)
+    with get_db() as conn:
+        _assert_demo_isolation(conn, user, target_org)
+        rows = conn.execute(
+            "SELECT * FROM vendors WHERE org_id = ? ORDER BY risk_score ASC, name ASC",
+            (target_org,),
+        ).fetchall()
+    return {"org_id": target_org, "vendors": [dict(r) for r in rows]}
+
+
+@app.post("/api/vendors")
+def create_vendor(body: VendorCreateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    if user["role"] not in ("admin", "org_admin"):
+        raise HTTPException(status_code=403, detail="Only Organization Admins or Platform Owners can add vendors.")
+    target_org = _resolve_scoped_org(user, body.org_id)
+    vid = f"VND-{uuid.uuid4().hex[:8].upper()}"
+    passport_id = f"VS-VND-2026-{uuid.uuid4().hex[:4].upper()}"
+    init_risk = "High" if body.criticality == "Critical" else ("Medium" if body.criticality == "High" else "Low")
+    init_score = 45 if body.criticality == "Critical" else 65
+    now = utc_now_iso()
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO vendors (
+              id, org_id, name, category, criticality, data_classification,
+              contact_name, contact_email, risk_score, risk_level,
+              assessment_progress, next_reassessment, passport_id, status, is_demo, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 20, '2027-06-30', ?, 'Active', ?, ?)
+            """,
+            (vid, target_org, body.name.strip(), body.category.strip(), body.criticality, body.data_classification.strip(), body.contact_name.strip(), body.contact_email.strip(), init_score, init_risk, passport_id, not IS_PRODUCTION, now),
+        )
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            org_id=target_org, action="VENDOR_CREATED", resource=f"vendor:{vid}",
+            purpose="Third-party vendor onboarding", outcome="ALLOW", severity="info",
+            details=f"Added vendor {body.name.strip()} ({body.criticality} criticality).",
+            ip_address=_client_ip(request),
+        )
+    return {"id": vid, "org_id": target_org, "name": body.name.strip(), "passport_id": passport_id, "risk_score": init_score, "risk_level": init_risk}
+
+
+@app.patch("/api/vendors/{vendor_id}")
+def update_vendor(vendor_id: str, body: VendorUpdateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        v = conn.execute("SELECT * FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
+        if not v:
+            raise HTTPException(status_code=404, detail="Vendor not found.")
+        _resolve_scoped_org(user, v["org_id"])
+        crit = body.criticality or v["criticality"]
+        dclass = body.data_classification or v["data_classification"]
+        prog = body.assessment_progress if body.assessment_progress is not None else v["assessment_progress"]
+        score = body.risk_score if body.risk_score is not None else v["risk_score"]
+        r_lvl = "Low" if score >= 75 else ("Medium" if score >= 55 else ("High" if score >= 40 else "Critical"))
+        st = body.status or v["status"]
+        conn.execute(
+            """
+            UPDATE vendors SET criticality = ?, data_classification = ?, assessment_progress = ?,
+            risk_score = ?, risk_level = ?, status = ? WHERE id = ?
+            """,
+            (crit, dclass, prog, score, r_lvl, st, vendor_id),
+        )
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            org_id=v["org_id"], action="VENDOR_UPDATED", resource=f"vendor:{vendor_id}",
+            purpose="Vendor risk profile update", outcome="ALLOW", severity="info",
+            details=f"Updated {v['name']}: criticality={crit}, score={score}, progress={prog}%.",
+            ip_address=_client_ip(request),
+        )
+    return {"id": vendor_id, "risk_score": score, "risk_level": r_lvl, "assessment_progress": prog}
+
+
+@app.get("/api/vendors/{vendor_id}/passport")
+def get_vendor_passport(vendor_id: str, user: dict[str, Any] = Depends(get_current_user)):
+    """Generates a VendorShield Cyber Passport from actual DB vendor, control, evidence & remediation records."""
+    with get_db() as conn:
+        v = conn.execute("SELECT * FROM vendors WHERE id = ?", (vendor_id,)).fetchone()
+        if not v:
+            raise HTTPException(status_code=404, detail="Vendor not found.")
+        _resolve_scoped_org(user, v["org_id"])
+        org = conn.execute("SELECT * FROM organizations WHERE id = ?", (v["org_id"],)).fetchone()
+        ctrls = [dict(c) for c in conn.execute("SELECT * FROM controls WHERE org_id = ? ORDER BY id", (v["org_id"],)).fetchall()]
+        docs = [dict(d) for d in conn.execute("SELECT id, control_id, file_name, review_status, reviewer_comment, expiry_date, reviewed_at FROM documents WHERE org_id = ? ORDER BY uploaded_at DESC", (v["org_id"],)).fetchall()]
+        rems = [dict(r) for r in conn.execute("SELECT * FROM remediation_tasks WHERE org_id = ? AND (vendor_id = ? OR vendor_id IS NULL) ORDER BY created_at DESC", (v["org_id"], vendor_id)).fetchall()]
+
+    score_bd = compute_score_breakdown(ctrls)
+    unresolved = [c for c in ctrls if c["review_status"] in ("Missing", "Rejected", "Self-Declared")]
+    return {
+        "passport_id": v["passport_id"],
+        "disclaimer": "VendorShield-generated third-party risk profile. Not an official government or regulatory certification.",
+        "vendor": dict(v),
+        "organization": dict(org) if org else None,
+        "score_breakdown": score_bd,
+        "controls": ctrls,
+        "evidence": docs,
+        "unresolved_findings": [{"control_id": c["id"], "title": c["title"], "status": c["review_status"]} for c in unresolved],
+        "remediations": rems,
+    }
+
+
+@app.get("/api/remediations")
+def list_remediations(org_id: str | None = None, user: dict[str, Any] = Depends(get_current_user)):
+    target_org = _resolve_scoped_org(user, org_id)
+    with get_db() as conn:
+        rows = conn.execute(
+            "SELECT * FROM remediation_tasks WHERE org_id = ? ORDER BY CASE status WHEN 'Overdue' THEN 0 WHEN 'Open' THEN 1 WHEN 'In Progress' THEN 2 ELSE 3 END, due_date ASC",
+            (target_org,),
+        ).fetchall()
+    return {"org_id": target_org, "remediations": [dict(r) for r in rows]}
+
+
+@app.post("/api/remediations")
+def create_remediation(body: RemediationCreateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    target_org = _resolve_scoped_org(user, body.org_id)
+    rid = f"REM-{uuid.uuid4().hex[:8].upper()}"
+    now = utc_now_iso()
+    with get_db() as conn:
+        conn.execute(
+            """
+            INSERT INTO remediation_tasks (
+              id, org_id, vendor_id, control_id, document_id, title, owner, priority,
+              due_date, status, comments, is_demo, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Open', ?, ?, ?, ?)
+            """,
+            (rid, target_org, body.vendor_id, body.control_id, body.document_id, body.title.strip(), body.owner.strip(), body.priority, body.due_date, body.comments.strip(), not IS_PRODUCTION, now, now),
+        )
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            org_id=target_org, action="REMEDIATION_CREATED", resource=f"remediation:{rid}",
+            purpose="Corrective action tracking", outcome="ALLOW", severity="info",
+            details=f"Created remediation {rid}: {body.title.strip()} ({body.priority}).",
+            ip_address=_client_ip(request),
+        )
+    return {"id": rid, "org_id": target_org, "status": "Open"}
+
+
+@app.patch("/api/remediations/{task_id}")
+def update_remediation(task_id: str, body: RemediationUpdateRequest, request: Request, user: dict[str, Any] = Depends(get_current_user)):
+    with get_db() as conn:
+        t = conn.execute("SELECT * FROM remediation_tasks WHERE id = ?", (task_id,)).fetchone()
+        if not t:
+            raise HTTPException(status_code=404, detail="Remediation task not found.")
+        _resolve_scoped_org(user, t["org_id"])
+        st = body.status or t["status"]
+        prio = body.priority or t["priority"]
+        owner = body.owner or t["owner"]
+        due = body.due_date or t["due_date"]
+        comm = body.comments if body.comments is not None else t["comments"]
+        conn.execute(
+            "UPDATE remediation_tasks SET status = ?, priority = ?, owner = ?, due_date = ?, comments = ?, updated_at = ? WHERE id = ?",
+            (st, prio, owner, due, comm, utc_now_iso(), task_id),
+        )
+        # If remediation resolved and linked to a vendor, bump vendor risk score cleanly
+        if st == "Resolved" and t["vendor_id"]:
+            conn.execute(
+                "UPDATE vendors SET risk_score = MIN(100, risk_score + 8), assessment_progress = MIN(100, assessment_progress + 10) WHERE id = ?",
+                (t["vendor_id"],),
+            )
+        append_audit(
+            conn, user_id=user["id"], user_email=user["email"], role=user["role"],
+            org_id=t["org_id"], action="REMEDIATION_UPDATED", resource=f"remediation:{task_id}",
+            purpose="Remediation workflow update", outcome="ALLOW", severity="success" if st == "Resolved" else "info",
+            details=f"Remediation {task_id} -> {st}.",
+            ip_address=_client_ip(request),
+        )
+    return {"id": task_id, "status": st}
 
 
 # ---------------------------------------------------------------------------
