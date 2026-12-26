@@ -3,6 +3,13 @@ name = "vendorshield"
 version = "2.0.0"
 description = "VendorShield Zero-Trust Cyber Passport Platform"
 requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115.0,<1.0.0",
+    "uvicorn>=0.30.0,<1.0.0",
+    "pydantic>=2.0.0,<3.0.0",
+    "cryptography>=42.0.0",
+    "python-dotenv>=1.0.0,<2.0.0",
+]
 
 [tool.vercel]
 entrypoint = "backend.main:app"
