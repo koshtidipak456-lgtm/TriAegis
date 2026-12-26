@@ -13,10 +13,12 @@ def put_encrypted_document(storage_key: str, plaintext_pdf: bytes) -> str:
     """Encrypt PDF bytes with Fernet and store ciphertext durably. Returns stored key/URL."""
     ciphertext = encrypt_bytes(plaintext_pdf)
     if BLOB_READ_WRITE_TOKEN:
-        url = f"{VERCEL_BLOB_API}/{storage_key.lstrip('/')}"
+        pathname = storage_key.lstrip("/")
+        url = f"{VERCEL_BLOB_API}/?pathname={pathname}"
         headers = {
             "Authorization": f"Bearer {BLOB_READ_WRITE_TOKEN}",
-            "x-api-version": "7",
+            "x-api-version": "12",
+            "x-vercel-blob-access": "private",
             "x-content-type": "application/octet-stream",
             "x-add-random-suffix": "0",
         }
@@ -38,7 +40,7 @@ def put_encrypted_document(storage_key: str, plaintext_pdf: bytes) -> str:
 def get_decrypted_document(storage_key_or_url: str) -> bytes | None:
     """Fetch encrypted blob and decrypt with Fernet. Returns None if not found."""
     if storage_key_or_url.startswith("https://"):
-        headers = {}
+        headers = {"x-api-version": "12"}
         if BLOB_READ_WRITE_TOKEN:
             headers["Authorization"] = f"Bearer {BLOB_READ_WRITE_TOKEN}"
         with httpx.Client(timeout=20.0) as client:

@@ -54,8 +54,9 @@ def test_vercel_blob_fernet_roundtrip() -> None:
 
         def put(self, url, content=b"", headers=None):
             assert headers and "Bearer test-blob-token" in headers.get("Authorization", "")
+            assert headers.get("x-vercel-blob-access") == "private"
             assert not content.startswith(b"%PDF-"), "Plaintext PDF must NEVER be uploaded to Blob!"
-            blob_url = "https://example.public.blob.vercel-storage.com/doc.enc"
+            blob_url = "https://example.private.blob.vercel-storage.com/doc.enc"
             uploaded[blob_url] = content
             return _FakeResp(200, {"url": blob_url})
 
