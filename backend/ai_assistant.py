@@ -120,17 +120,27 @@ def analyze_policy_text(
     mode = "deterministic_rules"
     if GEMINI_API_KEY and clean:
         try:
-            import google.generativeai as genai  # type: ignore
-            genai.configure(api_key=GEMINI_API_KEY)
-            model = genai.GenerativeModel("gemini-1.5-flash")
+            import urllib.request
+            api_url = (
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"gemini-1.5-flash:generateContent?key={GEMINI_API_KEY}"
+            )
             prompt = (
                 "You are an IFSCA Cyber Guidelines (March 2025) compliance assistant. "
                 "Summarize the key obligations and potential evidence gaps in this policy excerpt in 3 concise bullet points. "
                 "Do NOT certify compliance.\n\n" + clean[:4000]
             )
-            resp = model.generate_content(prompt)
-            if resp and resp.text:
-                llm_summary = resp.text.strip()
+            req = urllib.request.Request(
+                api_url,
+                data=json.dumps({"contents": [{"parts": [{"text": prompt}]}]}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            cand = data.get("candidates", [{}])[0].get("content", {}).get("parts", [{}])[0].get("text")
+            if cand:
+                llm_summary = str(cand).strip()
                 mode = "gemini_assisted"
         except Exception:
             llm_summary = None

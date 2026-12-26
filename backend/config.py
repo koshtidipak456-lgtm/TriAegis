@@ -2,15 +2,16 @@
 from __future__ import annotations
 
 import os
+import tempfile
 from pathlib import Path
 from cryptography.fernet import Fernet
 
 BASE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BASE_DIR.parent
 
-# On Vercel serverless only /tmp is writable.
+# On Vercel serverless only /tmp (tempdir) is writable.
 IS_VERCEL = bool(os.environ.get("VERCEL"))
-DATA_DIR = Path("/tmp/vendorshield") if IS_VERCEL else (BASE_DIR / "runtime_data")
+DATA_DIR = (Path(tempfile.gettempdir()) / "vendorshield") if IS_VERCEL else (BASE_DIR / "runtime_data")
 STORAGE_DIR = DATA_DIR / "encrypted_docs"
 DB_PATH = Path(os.environ.get("VENDORSHIELD_DB_PATH", str(DATA_DIR / "vendorshield.db")))
 
@@ -22,10 +23,24 @@ _KEY_FILE = DATA_DIR / ".keys.env"
 
 
 def _load_or_create_keys() -> tuple[str, bytes]:
-    secret_env = os.environ.get("VENDORSHIELD_SECRET_KEY")
-    fernet_env = os.environ.get("VENDORSHIELD_FERNET_KEY")
+    import base64
+    import hashlib
+    import secrets
+
+    secret_env = os.environ.get("VENDORSHIELD_SECRET_KEY", "").strip()
+    fernet_env = os.environ.get("VENDORSHIELD_FERNET_KEY", "").strip()
+
     if secret_env and fernet_env:
-        return secret_env, fernet_env.encode("utf-8")
+        try:
+            Fernet(fernet_env.encode("utf-8"))
+            return secret_env, fernet_env.encode("utf-8")
+        except Exception:
+            derived = base64.urlsafe_b64encode(hashlib.sha256(secret_env.encode("utf-8")).digest())
+            return secret_env, derived
+
+    if secret_env and not fernet_env:
+        derived = base64.urlsafe_b64encode(hashlib.sha256(secret_env.encode("utf-8")).digest())
+        return secret_env, derived
 
     if _KEY_FILE.exists():
         stored: dict[str, str] = {}
@@ -36,9 +51,8 @@ def _load_or_create_keys() -> tuple[str, bytes]:
         if "SECRET_KEY" in stored and "FERNET_KEY" in stored:
             return stored["SECRET_KEY"], stored["FERNET_KEY"].encode("utf-8")
 
-    import secrets
     sec = secret_env or secrets.token_urlsafe(48)
-    fkey = fernet_env.encode("utf-8") if fernet_env else Fernet.generate_key()
+    fkey = Fernet.generate_key()
     try:
         _KEY_FILE.write_text(f"SECRET_KEY={sec}\nFERNET_KEY={fkey.decode('utf-8')}\n", encoding="utf-8")
     except OSError:
