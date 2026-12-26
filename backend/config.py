@@ -28,12 +28,12 @@ if not IS_PRODUCTION:
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 BLOB_READ_WRITE_TOKEN = os.environ.get("BLOB_READ_WRITE_TOKEN", "").strip()
 
-# Security & Feature Flags (Demo mode & public docs are OFF by default in Production)
+# Security & Feature Flags
+# DEMO_MODE can be explicitly enabled via VENDORSHIELD_DEMO_MODE=true for isolated Hackathon Demo Access,
+# while remaining strictly isolated from real customer (is_demo=FALSE) records.
 _demo_default = "false" if IS_PRODUCTION else "true"
 DEMO_MODE = (
-    False
-    if IS_PRODUCTION
-    else os.environ.get("VENDORSHIELD_DEMO_MODE", _demo_default).strip().lower() in ("1", "true", "yes")
+    os.environ.get("VENDORSHIELD_DEMO_MODE", _demo_default).strip().lower() in ("1", "true", "yes")
 )
 
 ENABLE_API_DOCS = (

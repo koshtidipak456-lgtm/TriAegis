@@ -628,8 +628,10 @@
     const [uploadNote, setUploadNote] = useState('');
     const [uploading, setUploading] = useState(false);
     const [newRemForm, setNewRemForm] = useState({ vendor_id: '', title: '', owner: '', priority: 'High', due_date: '2027-02-15', comments: '' });
-    const [inviteForm, setInviteForm] = useState({ email: '', full_name: '', role: 'vendor_user' });
+    const [inviteForm, setInviteForm] = useState({ email: '', full_name: '', role: 'vendor_user', org_id: '' });
+    const [invitations, setInvitations] = useState([]);
     const [lastInviteToken, setLastInviteToken] = useState('');
+    const [newOrgForm, setNewOrgForm] = useState({ name: '', category: 'Banking & FinTech', location: 'India', cin: 'U72900IN2026PTC000001', cloud_region: 'AWS ap-south-1 (Mumbai)' });
     const [auditSearch, setAuditSearch] = useState('');
     const [auditOutcome, setAuditOutcome] = useState('ALL');
     const [aiText, setAiText] = useState('');
@@ -670,6 +672,9 @@
         }
         if (u.role === 'admin') {
           calls.push(API.apiFetch('/api/admin/overview').then(setAdminOverview));
+        }
+        if (u.role === 'admin' || u.role === 'org_admin') {
+          calls.push(API.apiFetch('/api/auth/invitations').then((r) => setInvitations(r.invitations || [])).catch(() => {}));
         }
         await Promise.all(calls);
       } catch (err) {
@@ -806,12 +811,65 @@
     async function handleCreateInvite(e) {
       e.preventDefault();
       try {
-        const res = await API.apiFetch('/api/auth/invitations', { method: 'POST', body: inviteForm });
+        const res = await API.apiFetch('/api/auth/invitations', { method: 'POST', body: { ...inviteForm, org_id: inviteForm.org_id || user.org_id || null } });
         setLastInviteToken(res.token);
         addToast(`Single-use invitation created for ${res.email}.`);
-        setInviteForm({ email: '', full_name: '', role: 'vendor_user' });
+        setInviteForm({ email: '', full_name: '', role: 'vendor_user', org_id: '' });
+        await refreshAll(user);
       } catch (err) {
         addToast(err.message || 'Invitation failed.', 'error');
+      }
+    }
+
+    async function handleRevokeInvitation(token) {
+      try {
+        await API.apiFetch(`/api/auth/invitations/${token}`, { method: 'DELETE' });
+        addToast('Invitation revoked.');
+        await refreshAll(user);
+      } catch (err) {
+        addToast(err.message || 'Failed to revoke invitation.', 'error');
+      }
+    }
+
+    async function handleCreateOrg(e) {
+      e.preventDefault();
+      try {
+        const res = await API.apiFetch('/api/admin/organizations', { method: 'POST', body: newOrgForm });
+        addToast(`Created organization ${res.name} (${res.passport_id}).`);
+        setNewOrgForm({ name: '', category: 'Banking & FinTech', location: 'India', cin: 'U72900IN2026PTC000001', cloud_region: 'AWS ap-south-1 (Mumbai)' });
+        await refreshAll(user);
+      } catch (err) {
+        addToast(err.message || 'Failed to create organization.', 'error');
+      }
+    }
+
+    async function handleToggleUser(uid) {
+      try {
+        await API.apiFetch(`/api/admin/users/${uid}/toggle`, { method: 'POST' });
+        addToast('User access status updated.');
+        await refreshAll(user);
+      } catch (err) {
+        addToast(err.message || 'Failed to update user.', 'error');
+      }
+    }
+
+    async function handleUpdateUserRole(uid, role) {
+      try {
+        await API.apiFetch(`/api/admin/users/${uid}/role`, { method: 'PATCH', body: { role } });
+        addToast('User role updated.');
+        await refreshAll(user);
+      } catch (err) {
+        addToast(err.message || 'Failed to update role.', 'error');
+      }
+    }
+
+    async function handleResetDemo() {
+      try {
+        const res = await API.apiFetch('/api/demo/reset', { method: 'POST' });
+        addToast(res.message || 'Demo sandbox reset.');
+        await refreshAll(user);
+      } catch (err) {
+        addToast(err.message || 'Demo reset failed.', 'error');
       }
     }
 
@@ -905,6 +963,29 @@
           ),
           orgPassport && orgPassport.score && h(ScoreRing, { score: orgPassport.score.total_score, max: orgPassport.score.total_weight || 100 })
         ),
+        (String(user.email || '').endsWith('.demo')) &&
+          h('div', { className: 'vs-card p-5 space-y-3 border-blue-200 bg-blue-50/40' },
+            h('div', { className: 'flex items-center justify-between flex-wrap gap-2' },
+              h('div', null,
+                h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Guided Hackathon Demo Workflow (DEMO DATA)'),
+                h('p', { className: 'text-xs text-slate-600' }, 'Walk judges through the complete vendor risk lifecycle in 4 steps.')
+              ),
+              h('button', { type: 'button', onClick: handleResetDemo, className: 'vs-btn-secondary text-xs' }, 'Reset Demo Data')
+            ),
+            h('div', { className: 'grid grid-cols-1 sm:grid-cols-4 gap-2.5' },
+              [
+                { step: '1. Vendor Portfolio', desc: 'Inspect or add vendors & criticality', sec: 'vendors' },
+                { step: '2. Compliance & Evidence', desc: 'Upload PDF & track control score', sec: 'compliance' },
+                { step: '3. Remediation Centre', desc: 'Resolve gaps & boost risk score', sec: 'remediation' },
+                { step: '4. Cyber Passport', desc: 'Export live vendor risk profile', sec: 'passport' },
+              ].map((g) =>
+                h('button', { key: g.sec, type: 'button', onClick: () => setActiveSection(g.sec), className: 'vs-subcard p-3 text-left hover:border-blue-400 transition-colors bg-white' },
+                  h('div', { className: 'text-xs font-bold text-blue-700' }, g.step),
+                  h('div', { className: 'text-[11px] text-slate-500 mt-0.5' }, g.desc)
+                )
+              )
+            )
+          ),
         h(
           'div',
           { className: 'vs-grid-kpi' },
@@ -1342,18 +1423,68 @@
         ),
         (user.role === 'org_admin' || user.role === 'admin') &&
           h('form', { onSubmit: handleCreateInvite, className: 'vs-card p-6 space-y-3' },
-            h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Invite Authorized Employee or Vendor'),
-            h('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' },
+            h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Invite Customer, Employee, or Vendor (Single-Use 48h Link)'),
+            h('div', { className: 'grid grid-cols-1 sm:grid-cols-4 gap-3' },
               h('input', { type: 'email', required: true, placeholder: 'Invitee Email', value: inviteForm.email, onChange: (e) => setInviteForm({ ...inviteForm, email: e.target.value }), className: 'vs-input' }),
               h('input', { required: true, placeholder: 'Full Name', value: inviteForm.full_name, onChange: (e) => setInviteForm({ ...inviteForm, full_name: e.target.value }), className: 'vs-input' }),
               h('select', { value: inviteForm.role, onChange: (e) => setInviteForm({ ...inviteForm, role: e.target.value }), className: 'vs-select' },
                 h('option', { value: 'vendor_user' }, 'Vendor User'),
                 h('option', { value: 'org_admin' }, 'Organization Admin'),
                 h('option', { value: 'reviewer' }, 'Reviewer')
-              )
+              ),
+              user.role === 'admin' && adminOverview && adminOverview.organizations
+                ? h('select', { value: inviteForm.org_id, onChange: (e) => setInviteForm({ ...inviteForm, org_id: e.target.value }), className: 'vs-select' },
+                    h('option', { value: '' }, 'Select Organization...'),
+                    adminOverview.organizations.map((o) => h('option', { key: o.id, value: o.id }, o.name))
+                  )
+                : null
             ),
             h('button', { type: 'submit', className: 'vs-btn-primary text-xs' }, 'Generate Single-Use Invitation'),
-            lastInviteToken && h('div', { className: 'vs-subcard p-3 text-xs font-mono text-blue-700' }, `Single-use token (48h): ${lastInviteToken}`)
+            lastInviteToken && h('div', { className: 'vs-subcard p-3 text-xs font-mono text-blue-700' }, `Single-use token (48h): ${lastInviteToken}`),
+            invitations.length > 0 &&
+              h('div', { className: 'pt-3 space-y-2' },
+                h('div', { className: 'text-xs font-semibold text-slate-600' }, 'Issued Invitations'),
+                invitations.slice(0, 6).map((inv) =>
+                  h('div', { key: inv.token, className: 'vs-subcard p-2.5 flex items-center justify-between gap-2 text-xs' },
+                    h('div', { className: 'min-w-0' },
+                      h('span', { className: 'font-semibold text-slate-800' }, inv.email),
+                      h('span', { className: 'ml-2 font-mono text-[11px] text-slate-500' }, `${inv.role} · ${inv.accepted_at ? 'Accepted' : 'Pending'}`)
+                    ),
+                    !inv.accepted_at && h('button', { type: 'button', onClick: () => handleRevokeInvitation(inv.token), className: 'vs-btn-danger text-[11px] py-1' }, 'Revoke')
+                  )
+                )
+              )
+          ),
+        user.role === 'admin' &&
+          h('form', { onSubmit: handleCreateOrg, className: 'vs-card p-6 space-y-3' },
+            h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Platform Owner · Create Customer Organization'),
+            h('div', { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' },
+              h('input', { required: true, placeholder: 'Organization Name', value: newOrgForm.name, onChange: (e) => setNewOrgForm({ ...newOrgForm, name: e.target.value }), className: 'vs-input' }),
+              h('input', { required: true, placeholder: 'Industry Category', value: newOrgForm.category, onChange: (e) => setNewOrgForm({ ...newOrgForm, category: e.target.value }), className: 'vs-input' }),
+              h('input', { required: true, placeholder: 'Location', value: newOrgForm.location, onChange: (e) => setNewOrgForm({ ...newOrgForm, location: e.target.value }), className: 'vs-input' })
+            ),
+            h('button', { type: 'submit', className: 'vs-btn-primary text-xs' }, 'Create Organization')
+          ),
+        user.role === 'admin' && adminOverview &&
+          h('div', { className: 'vs-card p-6 space-y-3' },
+            h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Platform Owner · Manage Users & Roles (Passwords Never Visible)'),
+            h('div', { className: 'space-y-2' },
+              (adminOverview.users || []).map((u) =>
+                h('div', { key: u.id, className: 'vs-subcard p-3 flex flex-wrap items-center justify-between gap-2 text-xs' },
+                  h('div', { className: 'min-w-0' },
+                    h('div', { className: 'font-semibold text-slate-900' }, `${u.full_name} (${u.email})`),
+                    h('div', { className: 'text-[11px] text-slate-500' }, `Org: ${u.org_id || 'Platform'} · Active: ${u.is_active ? 'Yes' : 'Disabled'}`)
+                  ),
+                  h('div', { className: 'flex items-center gap-2' },
+                    h('select', { value: u.role, onChange: (e) => handleUpdateUserRole(u.id, e.target.value), className: 'vs-select text-xs py-1' },
+                      ['org_admin', 'vendor_user', 'reviewer', 'bank_user', 'admin'].map((r) => h('option', { key: r, value: r }, r))
+                    ),
+                    u.id !== user.id &&
+                      h('button', { type: 'button', onClick: () => handleToggleUser(u.id), className: u.is_active ? 'vs-btn-danger text-xs py-1' : 'vs-btn-primary text-xs py-1' }, u.is_active ? 'Revoke Access' : 'Enable')
+                  )
+                )
+              )
+            )
           )
       );
     }

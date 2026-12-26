@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Iterator
 
-from backend.config import BASE_DIR, DATABASE_URL, DB_PATH, IS_PRODUCTION
+from backend.config import BASE_DIR, DATABASE_URL, DB_PATH, DEMO_MODE, IS_PRODUCTION
 from backend.security import (
     generate_totp_secret,
     hash_password,
@@ -551,10 +551,10 @@ def init_db_and_seed() -> None:
         else:
             conn.executescript(SCHEMA_SQL)
 
-        if IS_PRODUCTION:
+        if IS_PRODUCTION and not DEMO_MODE:
             return
 
-        count = conn.execute("SELECT COUNT(*) FROM organizations").fetchone()[0]
+        count = conn.execute("SELECT COUNT(*) FROM organizations WHERE is_demo = TRUE").fetchone()[0]
         if count > 0:
             return
 

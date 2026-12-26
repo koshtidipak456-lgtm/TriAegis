@@ -119,6 +119,22 @@ def run_all() -> None:
         assert pp["vendor"]["risk_score"] > init_score
         assert "not an official government" in pp["disclaimer"].lower()
         print("  [PASS] 4. Full vendor -> invite -> remediation -> updated score -> Cyber Passport workflow verified")
+
+        # 5. Real customer org registration & strict Demo-vs-Customer isolation
+        reg = requests.post(f"{base}/api/auth/register-org", json={
+            "org_name": "Meridian Real Bank", "category": "Banking", "location": "Mumbai",
+            "full_name": "Real Customer Admin", "email": "ceo@meridianreal.com", "password": "RealCustomer!Pass2026"
+        })
+        assert reg.status_code == 200
+        real_org_id = reg.json()["user"]["org_id"]
+        demo_owner_tok = requests.post(f"{base}/api/demo/enter", json={"email": "owner@vendorshield.demo"}).json()["access_token"]
+        h_demo_owner = {"Authorization": f"Bearer {demo_owner_tok}"}
+        ov = requests.get(f"{base}/api/admin/overview", headers=h_demo_owner).json()
+        assert all(o["id"] != real_org_id for o in ov["organizations"]), "Demo owner must NOT see real customer orgs!"
+        assert all("password_hash" not in u for u in ov["users"]), "Password hashes must never be exposed!"
+        assert requests.get(f"{base}/api/vendors?org_id={real_org_id}", headers=h_demo_owner).status_code == 403
+        assert requests.post(f"{base}/api/demo/reset", headers=h_demo_owner).status_code == 200
+        print("  [PASS] 5. Real customer registration, demo-vs-customer isolation & demo reset verified")
     finally:
         srv.should_exit = True
 
