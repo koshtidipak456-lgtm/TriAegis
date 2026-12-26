@@ -1,0 +1,35 @@
+# Secrets & environment files
+.env
+.env.*
+*.env
+.keys.env
+
+# Runtime database & encrypted uploaded blobs (generated locally)
+backend/runtime_data/
+*.db
+*.db-shm
+*.db-wal
+*.enc
+
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.venv/
+venv/
+
+# Node / Vite build outputs
+vite-app/node_modules/
+vite-app/dist/
+node_modules/
+dist/
+
+# Vercel local metadata
+.vercel/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

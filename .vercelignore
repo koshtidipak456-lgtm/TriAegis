@@ -1,0 +1,16 @@
+# Exclude local runtime data, tests, and duplicate Vite scaffold from Vercel deployments
+backend/runtime_data
+vite-app
+tests
+__pycache__
+*.pyc
+.git
+.gitignore
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.enc
+README.md
+SETUP_AND_DEPLOY.md
