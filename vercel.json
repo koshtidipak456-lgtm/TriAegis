@@ -4,12 +4,6 @@
     { "source": "/api/(.*)", "destination": "/api/index.py" },
     { "source": "/", "destination": "/index.html" }
   ],
-  "functions": {
-    "api/index.py": {
-      "maxDuration": 30,
-      "excludeFiles": "{vite-app/**,tests/**,backend/runtime_data/**,**/*.md}"
-    }
-  },
   "headers": [
     {
       "source": "/(.*)",
