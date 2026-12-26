@@ -171,7 +171,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   title TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
   org_id TEXT REFERENCES organizations(id),
   institution_id TEXT REFERENCES institutions(id),
   totp_secret TEXT NOT NULL,
@@ -229,6 +229,7 @@ CREATE TABLE IF NOT EXISTS documents (
   reviewer_comment TEXT NOT NULL DEFAULT '',
   reviewed_at TEXT,
   summary_points_json TEXT NOT NULL DEFAULT '[]',
+  expiry_date TEXT NOT NULL DEFAULT '2027-06-30',
   is_demo INTEGER NOT NULL DEFAULT 1,
   FOREIGN KEY (org_id, control_id) REFERENCES controls(org_id, id)
 );
@@ -309,7 +310,65 @@ BEGIN
   SELECT RAISE(ABORT, 'audit_events is strictly append-only; DELETE prohibited');
 END;
 
+CREATE TABLE IF NOT EXISTS vendors (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  criticality TEXT NOT NULL CHECK (criticality IN ('Critical', 'High', 'Medium', 'Low')),
+  data_classification TEXT NOT NULL DEFAULT 'Confidential',
+  contact_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  risk_score INTEGER NOT NULL DEFAULT 50,
+  risk_level TEXT NOT NULL DEFAULT 'Medium' CHECK (risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+  assessment_progress INTEGER NOT NULL DEFAULT 0,
+  next_reassessment TEXT NOT NULL,
+  passport_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Active',
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS remediation_tasks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  vendor_id TEXT REFERENCES vendors(id),
+  control_id TEXT,
+  document_id TEXT,
+  title TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  priority TEXT NOT NULL CHECK (priority IN ('Critical', 'High', 'Medium', 'Low')),
+  due_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Overdue')),
+  comments TEXT NOT NULL DEFAULT '',
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS invitations (
+  token TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  org_id TEXT REFERENCES organizations(id),
+  invited_by TEXT REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  accepted_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_events(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_vendors_org ON vendors(org_id);
+CREATE INDEX IF NOT EXISTS idx_remediation_org ON remediation_tasks(org_id);
 CREATE INDEX IF NOT EXISTS idx_grants_lookup ON access_grants(org_id, institution_id, status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_docs_org_ctrl ON documents(org_id, control_id, version DESC);
 """
@@ -818,6 +877,18 @@ def init_db_and_seed() -> None:
             severity="info",
             title="2 Documents Awaiting Verification",
             message="ClearLedger VAPT attestation and VaultBridge MFA draft are queued for human review.",
+        )
+
+        from backend.demo_seed import seed_five_demo_customers
+        seed_five_demo_customers(
+            conn,
+            base_controls=BASE_CONTROLS,
+            store_pdf_fn=_store_encrypted_pdf,
+            append_audit_fn=append_audit,
+            add_notification_fn=add_notification,
+            now=now,
+            past_iso_fn=past_iso,
+            future_iso_fn=future_iso,
         )
 
         # Seed initial append-only Audit Events

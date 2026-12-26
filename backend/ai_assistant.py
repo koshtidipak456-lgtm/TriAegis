@@ -148,17 +148,18 @@ def analyze_policy_text(
     preliminary_report = {
         "source": source_name,
         "engine_mode": mode,
+        "ai_provider_configured": bool(GEMINI_API_KEY),
         "matched_control_count": len(mappings),
         "coverage_summary": (
-            f"Policy excerpt maps to {len(mappings)} of {len(controls)} IFSCA controls. "
+            f"Policy excerpt maps to {len(mappings)} of {len(controls)} controls. "
             f"{len(unaddressed_controls)} gap control(s) are not addressed by this document."
         ),
         "executive_note": llm_summary or (
-            "Preliminary mapping completed via deterministic IFSCA clause matcher. "
-            "Upload supporting artifacts for each suggested control and await authorized human reviewer verification."
+            "AI provider unavailable (GEMINI_API_KEY not configured). "
+            "Showing deterministic rule-based keyword & clause matching only—not LLM inference."
         ),
         "disclaimer": (
-            "AI-assisted preliminary analysis only. AI cannot certify an organization or approve regulatory compliance. "
+            "Assistive analysis only. Neither deterministic rules nor AI can certify compliance. "
             "Final approval remains strictly with an authorized human Compliance Reviewer."
         ),
     }

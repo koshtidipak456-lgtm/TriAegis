@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   title TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
   org_id TEXT REFERENCES organizations(id),
   institution_id TEXT REFERENCES institutions(id),
   totp_secret TEXT NOT NULL,
@@ -100,6 +100,7 @@ CREATE TABLE IF NOT EXISTS documents (
   reviewer_comment TEXT NOT NULL DEFAULT '',
   reviewed_at TIMESTAMPTZ,
   summary_points_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+  expiry_date TEXT NOT NULL DEFAULT '2027-06-30',
   is_demo BOOLEAN NOT NULL DEFAULT TRUE,
   FOREIGN KEY (org_id, control_id) REFERENCES controls(org_id, id)
 );
@@ -186,7 +187,65 @@ CREATE TRIGGER trg_audit_no_delete
   BEFORE DELETE ON audit_events
   FOR EACH ROW EXECUTE FUNCTION prevent_audit_mutation();
 
+CREATE TABLE IF NOT EXISTS vendors (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  criticality TEXT NOT NULL CHECK (criticality IN ('Critical', 'High', 'Medium', 'Low')),
+  data_classification TEXT NOT NULL DEFAULT 'Confidential',
+  contact_name TEXT NOT NULL,
+  contact_email TEXT NOT NULL,
+  risk_score INTEGER NOT NULL DEFAULT 50,
+  risk_level TEXT NOT NULL DEFAULT 'Medium' CHECK (risk_level IN ('Low', 'Medium', 'High', 'Critical')),
+  assessment_progress INTEGER NOT NULL DEFAULT 0,
+  next_reassessment TEXT NOT NULL,
+  passport_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Active',
+  is_demo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS remediation_tasks (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  vendor_id TEXT REFERENCES vendors(id),
+  control_id TEXT,
+  document_id TEXT,
+  title TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  priority TEXT NOT NULL CHECK (priority IN ('Critical', 'High', 'Medium', 'Low')),
+  due_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Open' CHECK (status IN ('Open', 'In Progress', 'Resolved', 'Overdue')),
+  comments TEXT NOT NULL DEFAULT '',
+  is_demo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS invitations (
+  token TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  full_name TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  org_id TEXT REFERENCES organizations(id),
+  invited_by TEXT REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  accepted_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  token TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id),
+  expires_at TIMESTAMPTZ NOT NULL,
+  used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_events(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_org ON audit_events(org_id);
+CREATE INDEX IF NOT EXISTS idx_vendors_org ON vendors(org_id);
+CREATE INDEX IF NOT EXISTS idx_remediation_org ON remediation_tasks(org_id);
 CREATE INDEX IF NOT EXISTS idx_grants_lookup ON access_grants(org_id, institution_id, status, expires_at);
 CREATE INDEX IF NOT EXISTS idx_docs_org_ctrl ON documents(org_id, control_id, version DESC);

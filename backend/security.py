@@ -10,24 +10,28 @@ import struct
 import time
 from typing import Any
 
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+
 from backend.config import FERNET, SECRET_KEY
+
+_PH = PasswordHasher()
 
 
 def hash_password(password: str, salt: str | None = None) -> str:
-    if salt is None:
-        salt = secrets.token_hex(16)
-    dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
-    return f"pbkdf2_sha256$120000${salt}${dk.hex()}"
+    return _PH.hash(password)
 
 
 def verify_password(password: str, stored_hash: str) -> bool:
     try:
+        if stored_hash.startswith("$argon2"):
+            return _PH.verify(stored_hash, password)
         algo, iters_s, salt, digest_hex = stored_hash.split("$", 3)
         if algo != "pbkdf2_sha256":
             return False
         dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), int(iters_s))
         return hmac.compare_digest(dk.hex(), digest_hex)
-    except Exception:
+    except (VerifyMismatchError, Exception):
         return False
 
 
