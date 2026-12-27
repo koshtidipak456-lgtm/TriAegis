@@ -345,3 +345,78 @@ def seed_five_demo_customers(conn, *, base_controls: list[dict[str, Any]], store
         """,
         ("usr-demo-vendor", "vendor@apex.demo", demo_pw_hash, "Neha Joshi", "Vendor Security Lead · PayCore (Demo)", generate_totp_secret(), now),
     )
+
+
+READINESS_CONTROLS_TEMPLATE: list[dict[str, Any]] = [
+    ("RC-MFA-01", "MFA & Privileged Access Security", "Enforce phishing-resistant MFA on all admin, VPN, cloud, and email accounts.", "Prevents credential-stuffing and unauthorized lateral movement.", 15, "IAM MFA enforcement export & privileged access review"),
+    ("RC-VAPT-02", "VAPT & Vulnerability Management", "Regular external/internal vulnerability scanning and annual penetration testing.", "Identifies exploitable perimeter and application weaknesses early.", 15, "Latest VAPT attestation & critical patch SLA report"),
+    ("RC-BCP-03", "Backup & Disaster Recovery", "Immutable, offline/air-gapped backups with tested restoration drills.", "Critical defence against ransomware encryption and data loss.", 15, "Immutable backup policy & latest DR restoration test log"),
+    ("RC-EDR-04", "Endpoint Protection (EDR/XDR)", "Managed EDR/antivirus deployed across all corporate workstations and servers.", "Detects and isolates malware and anomalous endpoint execution.", 10, "EDR agent coverage report (>95% endpoints)"),
+    ("RC-ENC-05", "Data Encryption & Protection", "AES-256 encryption at rest and TLS 1.2+/1.3 in transit with managed keys.", "Limits data-breach impact if storage or traffic is intercepted.", 10, "KMS encryption snapshot & TLS configuration scan"),
+    ("RC-IR-06", "Incident Response Preparedness", "Documented 24x7 incident response plan and CERT-In 6-hour escalation playbook.", "Accelerates containment and reduces business interruption losses.", 10, "Signed Incident Response Plan & tabletop drill summary"),
+    ("RC-BCM-07", "Business Continuity Management", "Defined RTO/RPO targets and continuity runbooks for critical services.", "Minimizes operational downtime during cyber disruptions.", 10, "Business Continuity Plan (BCP) & RTO/RPO matrix"),
+    ("RC-POL-08", "Security Policies & Staff Awareness", "Annual cybersecurity awareness training and phishing simulations for staff.", "Reduces human-factor phishing and social-engineering exposure.", 5, "Training completion log & phishing simulation metrics"),
+    ("RC-TPR-09", "Third-Party & Vendor Risk", "Structured vendor security assessments and contractual security clauses.", "Mitigates supply-chain and fourth-party concentration risk.", 10, "Active vendor risk register & critical vendor passports"),
+]
+
+
+def seed_readiness_for_org(conn, org_id: str, org_name: str, is_demo: bool, now: str) -> None:
+    """Idempotently seed Cyber Insurance Readiness controls (and demo policy/incident sample for demo orgs)."""
+    demo_statuses = ["Evidence Checked", "Evidence Checked", "Self-Declared", "Evidence Checked", "Evidence Checked", "Pending Review", "Self-Declared", "Evidence Checked", "Missing"]
+    for i, (cid, title, desc, imp, weight, ev_req) in enumerate(READINESS_CONTROLS_TEMPLATE):
+        st = demo_statuses[i % len(demo_statuses)] if is_demo else "Missing"
+        ver = "Verified" if st == "Evidence Checked" else ("Awaiting Analyst" if st == "Pending Review" else "Unverified")
+        miss = "" if st == "Evidence Checked" else f"Upload {ev_req.lower()} to strengthen readiness."
+        rec = "Maintain quarterly review cadence." if st == "Evidence Checked" else f"Complete {title} evidence submission."
+        conn.execute(
+            """
+            INSERT INTO cyber_readiness_controls (
+              id, org_id, title, description, importance, weight, evidence_required,
+              evidence_status, verification_status, missing_info, recommendation, review_date, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '2027-06-30', ?)
+            """,
+            (cid, org_id, title, desc, imp, weight, ev_req, st, ver, miss, rec, now),
+        )
+
+    if is_demo:
+        pol_cnt = conn.execute("SELECT COUNT(*) FROM insurance_policy_records WHERE org_id = ?", (org_id,)).fetchone()[0]
+        if pol_cnt == 0:
+            conn.execute(
+                """
+                INSERT INTO insurance_policy_records (
+                  id, org_id, insurer_name, policy_ref, coverage_period, expiry_date, renewal_date,
+                  coverage_categories, policy_notes, file_name, status, is_demo, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Expiring Soon', TRUE, ?)
+                """,
+                (
+                    f"POL-{org_id.replace('org-', '').upper()}-01", org_id,
+                    "Sample Insurer (DEMO DATA)", f"DEMO-CYB-{org_id.replace('org-', '').upper()}-2026",
+                    "2026-04-01 to 2027-03-31", "2027-03-31", "2027-02-28",
+                    json.dumps(["Cyber Extortion & Ransomware", "Data Breach & Privacy Liability", "Incident Response"]),
+                    f"Synthetic demonstration policy record for {org_name}. Not an actual insurance contract.",
+                    f"{org_id}_Sample_Policy_Summary_DEMO.pdf", now,
+                ),
+            )
+        inc_cnt = conn.execute("SELECT COUNT(*) FROM incident_readiness_records WHERE org_id = ?", (org_id,)).fetchone()[0]
+        if inc_cnt == 0:
+            conn.execute(
+                """
+                INSERT INTO incident_readiness_records (
+                  id, org_id, category, discovered_at, affected_systems, affected_vendors, affected_services,
+                  business_impact, summary, response_actions, evidence_checklist, timeline, owner,
+                  status, outstanding_docs, is_demo, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'In Progress', ?, TRUE, ?)
+                """,
+                (
+                    f"INC-{org_id.replace('org-', '').upper()}-01", org_id,
+                    "Simulated Third-Party API Credential Probe", "2026-12-20T09:30:00Z",
+                    "API Gateway & Vendor Webhook", "External Payment/API Vendor", "Partner Webhook Ingestion",
+                    "Potential temporary throttling; no confirmed customer data exfiltration (DEMO DATA).",
+                    "Simulated readiness drill to organize forensic logs, vendor notifications, and claim checklist.",
+                    "1. Rotated API keys; 2. Enabled WAF rate limit; 3. Notified vendor security contact.",
+                    json.dumps(["API Gateway access logs", "Key rotation timestamp", "Vendor incident confirmation"]),
+                    "09:30 UTC Alert detected -> 09:45 UTC Keys rotated -> 10:15 UTC Vendor contacted",
+                    "Security Operations Lead", "Final forensic sign-off memo", now,
+                ),
+            )
+

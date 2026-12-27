@@ -54,7 +54,10 @@ class _PgCompatConnection:
 
     def execute(self, sql: str, params: tuple[Any, ...] | list[Any] = ()):
         cur = self._conn.cursor()
-        cur.execute(self._adapt_sql(sql), params)
+        if params:
+            cur.execute(self._adapt_sql(sql), params)
+        else:
+            cur.execute(sql)
         return cur
 
     def executemany(self, sql: str, seq):
@@ -171,7 +174,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   title TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner')),
   org_id TEXT REFERENCES organizations(id),
   institution_id TEXT REFERENCES institutions(id),
   totp_secret TEXT NOT NULL,
@@ -350,7 +353,7 @@ CREATE TABLE IF NOT EXISTS invitations (
   token TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner')),
   org_id TEXT REFERENCES organizations(id),
   invited_by TEXT REFERENCES users(id),
   expires_at TEXT NOT NULL,
@@ -363,6 +366,99 @@ CREATE TABLE IF NOT EXISTS password_resets (
   user_id TEXT NOT NULL REFERENCES users(id),
   expires_at TEXT NOT NULL,
   used_at TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS cyber_readiness_controls (
+  id TEXT NOT NULL,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  importance TEXT NOT NULL,
+  weight INTEGER NOT NULL,
+  evidence_required TEXT NOT NULL,
+  evidence_status TEXT NOT NULL DEFAULT 'Missing' CHECK (evidence_status IN ('Evidence Checked', 'Self-Declared', 'Pending Review', 'Missing')),
+  verification_status TEXT NOT NULL DEFAULT 'Unverified',
+  missing_info TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  review_date TEXT NOT NULL DEFAULT '2027-06-30',
+  document_id TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (org_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS insurance_enquiries (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  org_name TEXT NOT NULL,
+  org_type TEXT NOT NULL,
+  business_email TEXT NOT NULL,
+  business_contact TEXT NOT NULL,
+  business_size TEXT NOT NULL,
+  areas_of_interest TEXT NOT NULL DEFAULT '[]',
+  security_concerns TEXT NOT NULL DEFAULT '',
+  include_readiness_report INTEGER NOT NULL DEFAULT 1,
+  partner_name TEXT NOT NULL,
+  shared_sections TEXT NOT NULL DEFAULT '[]',
+  consent_accepted INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'Simulated Enquiry Recorded',
+  created_by TEXT REFERENCES users(id),
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS insurance_policy_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  insurer_name TEXT NOT NULL,
+  policy_ref TEXT NOT NULL,
+  coverage_period TEXT NOT NULL,
+  expiry_date TEXT NOT NULL,
+  renewal_date TEXT NOT NULL,
+  coverage_categories TEXT NOT NULL DEFAULT '[]',
+  policy_notes TEXT NOT NULL DEFAULT '',
+  storage_key TEXT,
+  file_name TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Expiring Soon', 'Renewal Due', 'Awaiting Update')),
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS incident_readiness_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  category TEXT NOT NULL,
+  discovered_at TEXT NOT NULL,
+  affected_systems TEXT NOT NULL,
+  affected_vendors TEXT NOT NULL DEFAULT '',
+  affected_services TEXT NOT NULL DEFAULT '',
+  business_impact TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  response_actions TEXT NOT NULL DEFAULT '',
+  evidence_checklist TEXT NOT NULL DEFAULT '[]',
+  timeline TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'In Progress' CHECK (status IN ('In Progress', 'Documentation Ready', 'Closed')),
+  outstanding_docs TEXT NOT NULL DEFAULT '',
+  storage_key TEXT,
+  file_name TEXT,
+  is_demo INTEGER NOT NULL DEFAULT 1,
+  created_by TEXT REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS insurance_consent_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  recipient_name TEXT NOT NULL,
+  recipient_email TEXT NOT NULL DEFAULT 'partner@triaegis.demo',
+  purpose TEXT NOT NULL,
+  shared_sections TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked', 'expired')),
+  expires_at TEXT NOT NULL,
+  granted_by TEXT REFERENCES users(id),
+  revoked_at TEXT,
   created_at TEXT NOT NULL
 );
 
@@ -543,19 +639,52 @@ def add_notification(
     }
 
 
+_DB_INITIALIZED = False
+
+
 def init_db_and_seed() -> None:
+    global _DB_INITIALIZED
+    if _DB_INITIALIZED and USE_POSTGRES:
+        return
     with get_db() as conn:
         if USE_POSTGRES:
-            schema_file = BASE_DIR / "schema_postgres.sql"
-            conn.executescript(schema_file.read_text(encoding="utf-8"))
+            # Advisory lock prevents concurrent serverless cold-starts from colliding on DDL
+            conn.execute("SELECT pg_advisory_xact_lock(92837465)")
+            has_new = conn.execute("SELECT to_regclass('public.insurance_consent_records') IS NOT NULL").fetchone()[0]
+            if not has_new:
+                schema_file = BASE_DIR / "schema_postgres.sql"
+                conn.executescript(schema_file.read_text(encoding="utf-8"))
         else:
             conn.executescript(SCHEMA_SQL)
 
         if IS_PRODUCTION and not DEMO_MODE:
+            _DB_INITIALIZED = True
             return
 
+        # Seed Cyber Insurance Readiness controls for any org missing them
+        from backend.demo_seed import seed_readiness_for_org
+        all_orgs = conn.execute("SELECT id, name, is_demo FROM organizations").fetchall()
+        for o in all_orgs:
+            rc_cnt = conn.execute("SELECT COUNT(*) FROM cyber_readiness_controls WHERE org_id = ?", (o["id"],)).fetchone()[0]
+            if rc_cnt == 0:
+                seed_readiness_for_org(conn, o["id"], o["name"], bool(o["is_demo"]), utc_now_iso())
+
+        # Ensure Insurance Partner demo user exists when demo orgs exist
         count = conn.execute("SELECT COUNT(*) FROM organizations WHERE is_demo = TRUE").fetchone()[0]
         if count > 0:
+            ip_exists = conn.execute("SELECT COUNT(*) FROM users WHERE email = 'partner@triaegis.demo'").fetchone()[0]
+            if not ip_exists:
+                from backend.demo_seed import DEMO_CUSTOMER_PASSWORD
+                conn.execute(
+                    """
+                    INSERT INTO users (
+                      id, email, password_hash, full_name, title, role, org_id, institution_id,
+                      totp_secret, mfa_enabled, is_active, failed_login_count, created_at
+                    ) VALUES (?, ?, ?, ?, ?, 'insurance_partner', NULL, NULL, ?, TRUE, TRUE, 0, ?)
+                    """,
+                    ("usr-demo-partner", "partner@triaegis.demo", hash_password(DEMO_CUSTOMER_PASSWORD), "Aarav Kapoor", "Insurance Partner Analyst (Demo)", generate_totp_secret(), utc_now_iso()),
+                )
+            _DB_INITIALIZED = True
             return
 
         now = utc_now_iso()

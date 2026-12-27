@@ -1,8 +1,9 @@
-/* VendorShield — Third-Party Cyber Risk Intelligence Platform (React 18 UMD) */
+/* TriAegis — Third-Party Cyber Risk & Cyber Insurance Readiness Platform (React 18 UMD) */
 (function () {
   const { useState, useEffect, useMemo, useCallback } = React;
   const h = React.createElement;
   const Icon = window.VS_Icon;
+  const TriAegisLogo = window.TriAegisLogo || (() => h(Icon, { name: 'ShieldCheck', className: 'w-6 h-6 text-cyan-400' }));
   const API = window.VS_API;
 
   /* ------------------------------------------------------------------ */
@@ -35,11 +36,12 @@
   }
 
   function roleLabel(role) {
-    if (role === 'org_admin') return 'Organization Admin';
+    if (role === 'org_admin') return 'Bank / NBFC Admin';
     if (role === 'bank_user') return 'Institution';
-    if (role === 'reviewer') return 'Assurance Reviewer';
+    if (role === 'reviewer') return 'Risk Analyst';
     if (role === 'admin') return 'Platform Owner';
     if (role === 'vendor_user') return 'Vendor User';
+    if (role === 'insurance_partner') return 'Insurance Partner (Demo)';
     return role || 'User';
   }
 
@@ -245,15 +247,21 @@
     }, []);
 
     async function handleEnterDemo(demoEmail, label) {
+      if (loading) return;
       setError('');
       setLoading(true);
       try {
+        API.setToken('');
         const res = await API.apiFetch('/api/demo/enter', { method: 'POST', body: { email: demoEmail } });
+        if (!res || !res.access_token || !res.user) {
+          throw new Error('Demo session response was incomplete. Please retry.');
+        }
         API.setToken(res.access_token);
-        onToast(`Entered isolated DEMO workspace: ${label}`);
-        onAuthenticated(res.user, res.access_token);
+        onToast(`Entered isolated Demo Access Account: ${label}`);
+        await onAuthenticated(res.user, res.access_token);
       } catch (err) {
-        setError(err.message || 'Demo login failed.');
+        console.error('[TriAegis Demo Login Error]', err && err.message ? err.message : err);
+        setError(err.message || 'Demo login failed. Please retry.');
       } finally {
         setLoading(false);
       }
@@ -353,35 +361,33 @@
           h(
             'div',
             { className: 'flex items-center gap-3' },
-            h('div', { className: 'w-10 h-10 rounded-xl bg-blue-600/25 border border-blue-400/40 flex items-center justify-center' },
-              h(Icon, { name: 'ShieldCheck', className: 'w-6 h-6 text-blue-300' })
-            ),
+            h(TriAegisLogo, { size: 42 }),
             h('div', null,
-              h('div', { className: 'text-xl font-bold tracking-tight text-white' }, 'VendorShield'),
-              h('div', { className: 'text-[10px] font-mono uppercase tracking-widest text-blue-300' }, 'Third-Party Cyber Risk Intelligence')
+              h('div', { className: 'text-xl font-bold tracking-tight text-white' }, 'TriAegis'),
+              h('div', { className: 'text-[10px] font-mono uppercase tracking-widest text-cyan-300' }, 'Verify Once. Defend Always. Insure Smarter.')
             )
           ),
-          h('h1', { className: 'text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-white' }, 'Assess Once. Monitor Continuously. Share Under Consent.'),
-          h('p', { className: 'text-xs lg:text-sm text-slate-300 leading-relaxed' }, 'Enterprise third-party cyber risk intelligence, encrypted evidence vault, remediation tracking, and Vendor Cyber Passports with strict tenant isolation.'),
+          h('h1', { className: 'text-2xl lg:text-3xl font-bold tracking-tight leading-tight text-white' }, 'Verify Vendors. Defend Operations. Insure Smarter.'),
+          h('p', { className: 'text-xs lg:text-sm text-slate-300 leading-relaxed' }, 'AI-powered Third-Party Cyber Risk Management, Business Cyber Readiness, and Cyber Insurance Connect for India\'s financial and technology ecosystem.'),
           h(
             'div',
             { className: 'space-y-3 pt-2 text-xs text-slate-200' },
             [
               { icon: 'Building2', text: '5 isolated industry demo environments (Banking, IT, Retail, Healthcare, Manufacturing)' },
               { icon: 'Lock', text: 'Argon2id password hashing, single-use invitations & organization-level isolation' },
-              { icon: 'FileLock2', text: 'Fernet-encrypted PDF vault with time-limited download tickets' },
-              { icon: 'History', text: 'Database-enforced append-only audit trail for every ALLOW & DENY' },
+              { icon: 'FileLock2', text: 'Fernet-encrypted PDF & Policy Vault with time-limited download tickets' },
+              { icon: 'ShieldCheck', text: 'Business Cyber Insurance Readiness, Coverage Explorer & Incident Dossiers' },
             ].map((f) =>
               h('div', { key: f.text, className: 'flex items-start gap-2.5' },
-                h(Icon, { name: f.icon, className: 'w-4 h-4 text-blue-400 shrink-0 mt-0.5' }),
+                h(Icon, { name: f.icon, className: 'w-4 h-4 text-cyan-400 shrink-0 mt-0.5' }),
                 h('span', null, f.text)
               )
             )
           )
         ),
         h('div', { className: 'pt-6 mt-8 border-t border-white/10 flex items-center justify-between text-[11px] text-slate-400' },
-          h('span', null, 'VendorShield SaaS v2.0'),
-          h('span', { className: 'px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 font-mono text-[10px]' }, demoEnabled ? 'DEMO + CUSTOMER READY' : 'PRODUCTION MODE')
+          h('span', null, 'TriAegis Enterprise Platform v2.0'),
+          h('span', { className: 'px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono text-[10px]' }, demoEnabled ? 'DEMO + CUSTOMER READY' : 'PRODUCTION MODE')
         )
       ),
 
@@ -404,12 +410,12 @@
                   type: 'button',
                   onClick: () => { setEntryTab('demo'); setError(''); },
                   className: entryTab === 'demo' ? 'vs-btn-primary text-xs' : 'vs-btn-secondary text-xs border-0',
-                }, 'A. Hackathon Demo Access'),
+                }, 'Demo Access Account'),
               h('button', {
                 type: 'button',
                 onClick: () => { setEntryTab('customer'); setError(''); },
                 className: entryTab === 'customer' ? 'vs-btn-primary text-xs' : 'vs-btn-secondary text-xs border-0',
-              }, 'B. Real Customer Login'),
+              }, 'Customer Account Login'),
               h('button', {
                 type: 'button',
                 onClick: () => { setEntryTab('register'); setError(''); },
@@ -426,14 +432,14 @@
 
           error && h('div', { className: 'rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 font-medium' }, error),
 
-          // PATH A: HACKATHON DEMO ACCESS
+          // DEMO ACCESS ACCOUNT
           entryTab === 'demo' && demoEnabled &&
             h(
               'div',
               { className: 'space-y-6 vs-animate-fade' },
               h('div', null,
-                h('h2', { className: 'text-xl font-bold text-slate-900' }, 'Five Ready-to-Use Demo Organizations'),
-                h('p', { className: 'text-xs text-slate-600 mt-1' }, 'Each organization has its own isolated vendors, controls, evidence, remediations, and Cyber Passports. All seeded figures are DEMO DATA.')
+                h('h2', { className: 'text-xl font-bold text-slate-900' }, 'Demo Access Account'),
+                h('p', { className: 'text-xs text-slate-600 mt-1' }, 'Explore TriAegis using a preconfigured demonstration organisation and sample accounts. All seeded figures are DEMO DATA.')
               ),
               h(
                 'div',
@@ -472,7 +478,7 @@
                 ),
                 h(
                   'div',
-                  { className: 'grid grid-cols-1 sm:grid-cols-3 gap-3' },
+                  { className: 'grid grid-cols-1 sm:grid-cols-2 gap-3' },
                   demoRoles.map((r) =>
                     h(
                       'div',
@@ -481,13 +487,13 @@
                         h('div', { className: 'vs-role-avatar' }, r.label.slice(0, 2).toUpperCase()),
                         h('div', { className: 'min-w-0' },
                           h('div', { className: 'text-xs font-bold text-slate-900' }, r.label),
-                          h('div', { className: 'text-[11px] text-slate-500 truncate' }, r.scope)
+                          h('div', { className: 'text-[11px] text-slate-500 truncate' }, r.desc || r.scope)
                         )
                       ),
                       h('div', { className: 'text-[11px] font-mono text-slate-600 truncate w-full' }, r.email),
                       h('div', { className: 'flex gap-2 w-full' },
                         h('button', { type: 'button', onClick: () => copyCreds(r.email, r.password), className: 'vs-btn-secondary text-[11px] flex-1 py-1.5' }, 'Copy'),
-                        h('button', { type: 'button', disabled: loading, onClick: () => handleEnterDemo(r.email, r.label), className: 'vs-btn-primary text-[11px] flex-1 py-1.5' }, 'Enter')
+                        h('button', { type: 'button', disabled: loading, onClick: () => handleEnterDemo(r.email, r.label), className: 'vs-btn-primary text-[11px] flex-1 py-1.5' }, loading ? 'Signing in...' : 'Enter Demo')
                       )
                     )
                   )
@@ -495,15 +501,15 @@
               )
             ),
 
-          // PATH B: REAL CUSTOMER LOGIN
+          // CUSTOMER ACCOUNT LOGIN
           entryTab === 'customer' &&
             h(
               'form',
               { onSubmit: handleCustomerLogin, className: 'vs-card p-7 max-w-lg mx-auto space-y-4 vs-animate-fade' },
               h('div', null,
                 h('span', { className: 'vs-pill vs-pill-blue' }, 'Customer Authentication'),
-                h('h2', { className: 'text-xl font-bold text-slate-900 mt-2' }, 'Sign in to your organization'),
-                h('p', { className: 'text-xs text-slate-500 mt-1' }, 'Enter your business email and password. Passwords are verified with Argon2id.')
+                h('h2', { className: 'text-xl font-bold text-slate-900 mt-2' }, 'Customer Account Login'),
+                h('p', { className: 'text-xs text-slate-500 mt-1' }, 'Sign in to manage your organisation, vendors, cybersecurity assessments and protection activities.')
               ),
               h('div', null,
                 h('label', { className: 'text-xs font-semibold text-slate-700 block mb-1' }, 'Business Email'),
@@ -583,6 +589,7 @@
     { id: 'analytics', label: 'Security Analytics', icon: 'BarChart3' },
     { id: 'vendors', label: 'Vendor Management', icon: 'Building2' },
     { id: 'compliance', label: 'Compliance Centre', icon: 'ShieldCheck' },
+    { id: 'insurance', label: 'Cyber Insurance Connect', icon: 'Shield' },
     { id: 'vault', label: 'Document Vault', icon: 'FileLock2' },
     { id: 'access', label: 'Access Management', icon: 'KeyRound' },
     { id: 'audit', label: 'Audit Trail', icon: 'History' },
@@ -613,6 +620,7 @@
     const [auditEvents, setAuditEvents] = useState([]);
     const [notifications, setNotifications] = useState([]);
     const [adminOverview, setAdminOverview] = useState(null);
+    const [regulatoryInfo, setRegulatoryInfo] = useState(null);
 
     // UI states
     const [loadingData, setLoadingData] = useState(false);
@@ -650,6 +658,11 @@
       setLoadingData(true);
       setDataError('');
       try {
+        if (u.role === 'insurance_partner') {
+          setActiveSection('insurance');
+          setLoadingData(false);
+          return;
+        }
         const oid = u.org_id || 'org-apex';
         const calls = [
           API.apiFetch('/api/metrics/live').then(setMetrics),
@@ -666,6 +679,7 @@
           API.apiFetch('/api/audit?limit=100').then((r) => setAuditEvents(r.events || [])),
           API.apiFetch('/api/notifications').then((r) => setNotifications(r.notifications || [])),
           API.apiFetch(`/api/organizations/${oid}/passport`).then(setOrgPassport).catch(() => setOrgPassport(null)),
+          API.apiFetch('/api/regulatory/india').then(setRegulatoryInfo).catch(() => {}),
         ];
         if (u.role === 'reviewer' || u.role === 'admin') {
           calls.push(API.apiFetch('/api/reviewer/queue').then((r) => setReviewerQueue(r.documents || [])));
@@ -916,7 +930,7 @@
     }, [auditEvents, auditSearch, auditOutcome]);
 
     if (booting) {
-      return h('div', { className: 'min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600' }, 'Loading VendorShield...');
+      return h('div', { className: 'min-h-screen flex items-center justify-center bg-slate-50 text-sm text-slate-600' }, 'Loading TriAegis...');
     }
 
     if (!user) {
@@ -958,7 +972,7 @@
               orgInfo && h('span', { className: 'px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-white/10 text-slate-200' }, orgInfo.passport_id),
               h('span', { className: 'px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/20 text-amber-200' }, 'DEMO DATA')
             ),
-            h('h2', { className: 'text-2xl font-bold text-white' }, orgInfo ? orgInfo.name : 'VendorShield Platform Control Plane'),
+            h('h2', { className: 'text-2xl font-bold text-white' }, orgInfo ? orgInfo.name : 'TriAegis Platform Control Plane'),
             h('p', { className: 'text-xs text-slate-300' }, orgInfo ? `${orgInfo.category} · ${orgInfo.location} · ${orgInfo.cloud_region}` : 'Cross-organization assurance & risk oversight.')
           ),
           orgPassport && orgPassport.score && h(ScoreRing, { score: orgPassport.score.total_score, max: orgPassport.score.total_weight || 100 })
@@ -976,7 +990,7 @@
               [
                 { step: '1. Vendor Portfolio', desc: 'Inspect or add vendors & criticality', sec: 'vendors' },
                 { step: '2. Compliance & Evidence', desc: 'Upload PDF & track control score', sec: 'compliance' },
-                { step: '3. Remediation Centre', desc: 'Resolve gaps & boost risk score', sec: 'remediation' },
+                { step: '3. Cyber Insurance Connect', desc: 'Readiness, coverage & policy vault', sec: 'insurance' },
                 { step: '4. Cyber Passport', desc: 'Export live vendor risk profile', sec: 'passport' },
               ].map((g) =>
                 h('button', { key: g.sec, type: 'button', onClick: () => setActiveSection(g.sec), className: 'vs-subcard p-3 text-left hover:border-blue-400 transition-colors bg-white' },
@@ -1209,7 +1223,27 @@
               )
             )
           )
-        )
+        ),
+        regulatoryInfo &&
+          h('div', { className: 'vs-card p-5 space-y-3' },
+            h('div', { className: 'flex items-center justify-between flex-wrap gap-2' },
+              h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Regulatory Intelligence — India'),
+              h('span', { className: 'text-[11px] text-slate-500' }, regulatoryInfo.notice)
+            ),
+            h('div', { className: 'vs-grid-2' },
+              (regulatoryInfo.frameworks || []).map((fw) =>
+                h('div', { key: fw.document, className: 'vs-subcard p-4 space-y-1.5 text-xs' },
+                  h('div', { className: 'flex items-center justify-between gap-2' },
+                    h('span', { className: 'font-bold text-slate-900' }, `${fw.authority} · ${fw.publication_date}`),
+                    h('span', { className: 'vs-pill vs-pill-blue' }, fw.category)
+                  ),
+                  h('div', { className: 'font-semibold text-blue-800' }, fw.document),
+                  h('div', { className: 'text-slate-600' }, fw.requirement),
+                  h('div', { className: 'text-[11px] text-slate-500' }, `${fw.applicability_notes} · Verified: ${fw.last_verified}`)
+                )
+              )
+            )
+          )
       );
     }
 
@@ -1490,10 +1524,19 @@
     }
 
     function renderActiveSection() {
+      if (user.role === 'insurance_partner') {
+        if (activeSection === 'settings') return renderSettings();
+        const Ins = window.TriAegisInsurance;
+        return Ins ? h(Ins.PartnerSharedView, { onToast: addToast }) : null;
+      }
       if (activeSection === 'overview') return renderOverview();
       if (activeSection === 'analytics') return renderAnalytics();
       if (activeSection === 'vendors') return renderVendors();
       if (activeSection === 'compliance') return renderCompliance();
+      if (activeSection === 'insurance') {
+        const Ins = window.TriAegisInsurance;
+        return Ins ? h(Ins.CyberInsuranceConnectView, { user, orgInfo, onToast: addToast }) : null;
+      }
       if (activeSection === 'vault') return renderVault();
       if (activeSection === 'access') return renderAccess();
       if (activeSection === 'audit') return renderAudit();
@@ -1510,12 +1553,10 @@
         { className: 'flex flex-col h-full p-4 justify-between overflow-y-auto' },
         h('div', { className: 'space-y-4' },
           h('div', { className: 'flex items-center gap-2.5 px-2' },
-            h('div', { className: 'w-9 h-9 rounded-xl bg-blue-600/25 border border-blue-400/40 flex items-center justify-center' },
-              h(Icon, { name: 'ShieldCheck', className: 'w-5 h-5 text-blue-300' })
-            ),
+            h(TriAegisLogo, { size: 36 }),
             h('div', null,
-              h('div', { className: 'text-sm font-bold text-white' }, 'VendorShield'),
-              h('div', { className: 'text-[10px] font-mono uppercase text-blue-300' }, roleLabel(user.role))
+              h('div', { className: 'text-sm font-bold text-white' }, 'TriAegis'),
+              h('div', { className: 'text-[10px] font-mono uppercase text-cyan-300' }, roleLabel(user.role))
             )
           ),
           h('nav', { className: 'space-y-1' },

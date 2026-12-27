@@ -58,8 +58,8 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(
-    title="VendorShield API",
-    description="Real-Time Cyber Passport & Zero-Trust Access Management Platform for GIFT IFSC",
+    title="TriAegis API",
+    description="Verify Once. Defend Always. Insure Smarter. — Third-Party Cyber Risk & Cyber Insurance Readiness Platform",
     version="2.0.0",
     lifespan=lifespan,
     docs_url="/docs" if ENABLE_API_DOCS else None,
@@ -380,7 +380,8 @@ class CreateOrgRequest(BaseModel):
 def health():
     return {
         "status": "ok",
-        "service": "VendorShield Zero-Trust API",
+        "service": "TriAegis Zero-Trust & Cyber Insurance Readiness API",
+        "brand": "TriAegis",
         "demo_mode": DEMO_MODE,
         "ws_clients": hub.count_active(),
         "timestamp": utc_now_iso(),
@@ -1493,7 +1494,8 @@ def admin_overview(user: dict[str, Any] = Depends(get_current_user)):
             users = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT id, email, full_name, title, role, org_id, institution_id, mfa_enabled, is_active, failed_login_count, last_login_at FROM users WHERE LOWER(email) LIKE '%.demo' ORDER BY role, email"
+                    "SELECT id, email, full_name, title, role, org_id, institution_id, mfa_enabled, is_active, failed_login_count, last_login_at FROM users WHERE LOWER(email) LIKE ? ORDER BY role, email",
+                    ("%.demo",),
                 ).fetchall()
             ]
             sessions = [
@@ -1503,15 +1505,17 @@ def admin_overview(user: dict[str, Any] = Depends(get_current_user)):
                     SELECT s.id, s.user_id, s.mfa_verified, s.ip_address, s.created_at, s.expires_at, s.revoked_at,
                            u.email, u.full_name, u.role
                     FROM sessions s JOIN users u ON u.id = s.user_id
-                    WHERE LOWER(u.email) LIKE '%.demo'
+                    WHERE LOWER(u.email) LIKE ?
                     ORDER BY s.created_at DESC LIMIT 30
-                    """
+                    """,
+                    ("%.demo",),
                 ).fetchall()
             ]
             security_events = [
                 dict(r)
                 for r in conn.execute(
-                    "SELECT * FROM audit_events WHERE (outcome = 'DENY' OR severity IN ('critical', 'warning')) AND (LOWER(COALESCE(user_email, '')) LIKE '%.demo' OR org_id IN (SELECT id FROM organizations WHERE is_demo = TRUE)) ORDER BY created_at DESC LIMIT 30"
+                    "SELECT * FROM audit_events WHERE (outcome = 'DENY' OR severity IN ('critical', 'warning')) AND (LOWER(COALESCE(user_email, '')) LIKE ? OR org_id IN (SELECT id FROM organizations WHERE is_demo = TRUE)) ORDER BY created_at DESC LIMIT 30",
+                    ("%.demo",),
                 ).fetchall()
             ]
         else:
@@ -1645,6 +1649,7 @@ def admin_create_org(body: CreateOrgRequest, request: Request, user: dict[str, A
             (org_id, body.name.strip(), body.name.split()[0], initials, body.category, body.location, body.cin, passport_id, f"security@{slug}.com", body.cloud_region, is_demo_org, now),
         )
         from backend.db import BASE_CONTROLS
+        from backend.demo_seed import seed_readiness_for_org
         for ctrl in BASE_CONTROLS:
             conn.execute(
                 """
@@ -1655,6 +1660,7 @@ def admin_create_org(body: CreateOrgRequest, request: Request, user: dict[str, A
                 """,
                 (ctrl["id"], org_id, ctrl["title"], ctrl["domain"], ctrl["weight"], ctrl["ifsca_clause"], ctrl["rbi_tag"], ctrl["requirement"], ctrl["evidence_hint"], now),
             )
+        seed_readiness_for_org(conn, org_id, body.name.strip(), is_demo_org, now)
         append_audit(
             conn,
             user_id=user["id"], user_email=user["email"], role=user["role"],
@@ -1831,6 +1837,8 @@ def _issue_session_for_user(conn, user_row, ip: str, user_agent: str, action: st
 
 
 def _resolve_scoped_org(user: dict[str, Any], requested_org_id: str | None) -> str:
+    if user["role"] == "insurance_partner":
+        raise HTTPException(status_code=403, detail="Insurance Partner role can only access explicitly consented shared records.")
     if user["role"] in ("org_admin", "vendor_user"):
         if requested_org_id and requested_org_id != user["org_id"]:
             raise HTTPException(status_code=403, detail="Cross-organization access denied.")
@@ -1864,9 +1872,10 @@ def list_demo_organizations():
                 "is_demo": True,
             })
         roles_out = [
-            {"role": "admin", "label": "Platform Owner (Demo)", "email": "owner@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Organizations Only"},
-            {"role": "reviewer", "label": "Assurance Reviewer", "email": "reviewer@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Compliance Desk"},
-            {"role": "vendor_user", "label": "Vendor User", "email": "vendor@apex.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Apex Financial Services"},
+            {"role": "admin", "label": "Platform Owner", "desc": "Manage the demonstration environment.", "email": "owner@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Organizations Only"},
+            {"role": "reviewer", "label": "Risk Analyst", "desc": "Review security assessments and supporting evidence.", "email": "reviewer@vendorshield.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Demo Compliance Desk"},
+            {"role": "vendor_user", "label": "Vendor User", "desc": "Submit security information and manage sharing permissions.", "email": "vendor@apex.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Apex Financial Services"},
+            {"role": "insurance_partner", "label": "Insurance Partner (Demo)", "desc": "View only explicitly shared readiness & enquiry records.", "email": "partner@triaegis.demo", "password": DEMO_CUSTOMER_PASSWORD, "scope": "Consented Sharing Only"},
         ]
     return {"demo_mode": True, "organizations": orgs_out, "roles": roles_out}
 
@@ -1965,6 +1974,7 @@ def register_customer_org(body: RegisterOrgRequest, request: Request):
             (org_id, body.org_name.strip(), body.org_name.split()[0], initials, body.category, body.location, f"CUST-{uuid.uuid4().hex[:6].upper()}", passport_id, body.full_name.strip(), email, now),
         )
         from backend.db import BASE_CONTROLS
+        from backend.demo_seed import seed_readiness_for_org
         for ctrl in BASE_CONTROLS:
             conn.execute(
                 """
@@ -1984,6 +1994,8 @@ def register_customer_org(body: RegisterOrgRequest, request: Request):
             """,
             (uid, email, pw_hash, body.full_name.strip(), org_id, generate_totp_secret(), now),
         )
+        from backend.demo_seed import seed_readiness_for_org
+        seed_readiness_for_org(conn, org_id, body.org_name.strip(), False, now)
         user_row = conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone()
         return _issue_session_for_user(
             conn, user_row, ip, request.headers.get("user-agent") or "",
@@ -2213,7 +2225,7 @@ def get_vendor_passport(vendor_id: str, user: dict[str, Any] = Depends(get_curre
     unresolved = [c for c in ctrls if c["review_status"] in ("Missing", "Rejected", "Self-Declared")]
     return {
         "passport_id": v["passport_id"],
-        "disclaimer": "VendorShield-generated third-party risk profile. Not an official government or regulatory certification.",
+        "disclaimer": "TriAegis-generated third-party risk profile. Not an official government or regulatory certification.",
         "vendor": dict(v),
         "organization": dict(org) if org else None,
         "score_breakdown": score_bd,
@@ -2292,6 +2304,10 @@ def update_remediation(task_id: str, body: RemediationUpdateRequest, request: Re
     return {"id": task_id, "status": st}
 
 
+from backend.insurance import register_insurance_routes
+
+register_insurance_routes(app, get_current_user)
+
 # ---------------------------------------------------------------------------
 # Serve Upgraded Offline Frontend Assets Directly from FastAPI
 # ---------------------------------------------------------------------------
@@ -2304,6 +2320,7 @@ ALLOWED_STATIC = {
     "icons.js": "icons.js",
     "api.js": "api.js",
     "data.js": "data.js",
+    "insurance_ui.js": "insurance_ui.js",
     "app.js": "app.js",
     "vendor/react.production.min.js": "vendor/react.production.min.js",
     "vendor/react-dom.production.min.js": "vendor/react-dom.production.min.js",

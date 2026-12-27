@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash TEXT NOT NULL,
   full_name TEXT NOT NULL,
   title TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner')),
   org_id TEXT REFERENCES organizations(id),
   institution_id TEXT REFERENCES institutions(id),
   totp_secret TEXT NOT NULL,
@@ -227,7 +227,7 @@ CREATE TABLE IF NOT EXISTS invitations (
   token TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   full_name TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user')),
+  role TEXT NOT NULL CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner')),
   org_id TEXT REFERENCES organizations(id),
   invited_by TEXT REFERENCES users(id),
   expires_at TIMESTAMPTZ NOT NULL,
@@ -240,6 +240,99 @@ CREATE TABLE IF NOT EXISTS password_resets (
   user_id TEXT NOT NULL REFERENCES users(id),
   expires_at TIMESTAMPTZ NOT NULL,
   used_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS cyber_readiness_controls (
+  id TEXT NOT NULL,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  importance TEXT NOT NULL,
+  weight INTEGER NOT NULL,
+  evidence_required TEXT NOT NULL,
+  evidence_status TEXT NOT NULL DEFAULT 'Missing' CHECK (evidence_status IN ('Evidence Checked', 'Self-Declared', 'Pending Review', 'Missing')),
+  verification_status TEXT NOT NULL DEFAULT 'Unverified',
+  missing_info TEXT NOT NULL DEFAULT '',
+  recommendation TEXT NOT NULL DEFAULT '',
+  review_date TEXT NOT NULL DEFAULT '2027-06-30',
+  document_id TEXT,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (org_id, id)
+);
+
+CREATE TABLE IF NOT EXISTS insurance_enquiries (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  org_name TEXT NOT NULL,
+  org_type TEXT NOT NULL,
+  business_email TEXT NOT NULL,
+  business_contact TEXT NOT NULL,
+  business_size TEXT NOT NULL,
+  areas_of_interest JSONB NOT NULL DEFAULT '[]'::jsonb,
+  security_concerns TEXT NOT NULL DEFAULT '',
+  include_readiness_report BOOLEAN NOT NULL DEFAULT TRUE,
+  partner_name TEXT NOT NULL,
+  shared_sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  consent_accepted BOOLEAN NOT NULL DEFAULT TRUE,
+  status TEXT NOT NULL DEFAULT 'Simulated Enquiry Recorded',
+  created_by TEXT REFERENCES users(id),
+  is_demo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS insurance_policy_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  insurer_name TEXT NOT NULL,
+  policy_ref TEXT NOT NULL,
+  coverage_period TEXT NOT NULL,
+  expiry_date TEXT NOT NULL,
+  renewal_date TEXT NOT NULL,
+  coverage_categories JSONB NOT NULL DEFAULT '[]'::jsonb,
+  policy_notes TEXT NOT NULL DEFAULT '',
+  storage_key TEXT,
+  file_name TEXT,
+  status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Expiring Soon', 'Renewal Due', 'Awaiting Update')),
+  is_demo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by TEXT REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS incident_readiness_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  category TEXT NOT NULL,
+  discovered_at TEXT NOT NULL,
+  affected_systems TEXT NOT NULL,
+  affected_vendors TEXT NOT NULL DEFAULT '',
+  affected_services TEXT NOT NULL DEFAULT '',
+  business_impact TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  response_actions TEXT NOT NULL DEFAULT '',
+  evidence_checklist JSONB NOT NULL DEFAULT '[]'::jsonb,
+  timeline TEXT NOT NULL DEFAULT '',
+  owner TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'In Progress' CHECK (status IN ('In Progress', 'Documentation Ready', 'Closed')),
+  outstanding_docs TEXT NOT NULL DEFAULT '',
+  storage_key TEXT,
+  file_name TEXT,
+  is_demo BOOLEAN NOT NULL DEFAULT TRUE,
+  created_by TEXT REFERENCES users(id),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS insurance_consent_records (
+  id TEXT PRIMARY KEY,
+  org_id TEXT NOT NULL REFERENCES organizations(id),
+  recipient_name TEXT NOT NULL,
+  recipient_email TEXT NOT NULL DEFAULT 'partner@triaegis.demo',
+  purpose TEXT NOT NULL,
+  shared_sections JSONB NOT NULL DEFAULT '[]'::jsonb,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'revoked', 'expired')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  granted_by TEXT REFERENCES users(id),
+  revoked_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 

@@ -297,5 +297,24 @@
     );
   }
 
+  function TriAegisLogo({ size = 38 }) {
+    return h(
+      'svg',
+      {
+        xmlns: 'http://www.w3.org/2000/svg',
+        viewBox: '0 0 36 36',
+        width: size,
+        height: size,
+        className: 'shrink-0',
+        'aria-label': 'TriAegis Three-Sided Shield Logo',
+      },
+      h('rect', { width: 36, height: 36, rx: 9, fill: '#0f172a', stroke: 'rgba(6, 182, 212, 0.45)', strokeWidth: 1.2 }),
+      h('path', { d: 'M18 5.5L7.5 10.2v7.6c0 6.7 4.4 11.7 10.5 13.4 6.1-1.7 10.5-6.7 10.5-13.4v-7.6L18 5.5z', fill: 'rgba(6, 182, 212, 0.10)', stroke: '#06b6d4', strokeWidth: 1.9, strokeLinejoin: 'round' }),
+      h('path', { d: 'M18 5.5v25.7', stroke: '#3b82f6', strokeWidth: 1.6, strokeLinecap: 'round' }),
+      h('path', { d: 'M7.5 13.2L18 19l10.5-5.8', fill: 'none', stroke: '#10b981', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' })
+    );
+  }
+
   window.VS_Icon = Icon;
+  window.TriAegisLogo = TriAegisLogo;
 })();
