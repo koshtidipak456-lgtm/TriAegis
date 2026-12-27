@@ -2324,6 +2324,12 @@ ALLOWED_STATIC = {
     "app.js": "app.js",
     "vendor/react.production.min.js": "vendor/react.production.min.js",
     "vendor/react-dom.production.min.js": "vendor/react-dom.production.min.js",
+    "assets/showcase/01_financial_soc.png": "assets/showcase/01_financial_soc.png",
+    "assets/showcase/02_vendor_network.png": "assets/showcase/02_vendor_network.png",
+    "assets/showcase/03_cloud_vault.png": "assets/showcase/03_cloud_vault.png",
+    "assets/showcase/04_ai_intelligence.png": "assets/showcase/04_ai_intelligence.png",
+    "assets/showcase/05_remediation_ops.png": "assets/showcase/05_remediation_ops.png",
+    "assets/showcase/06_cyber_insurance.png": "assets/showcase/06_cyber_insurance.png",
 }
 
 

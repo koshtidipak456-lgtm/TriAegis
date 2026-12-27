@@ -588,110 +588,77 @@
     {
       tag: 'FINANCIAL CYBERSECURITY',
       accent: '#22D3EE',
-      title: 'Financial Cybersecurity Operations',
-      desc: 'Centralised oversight of external technology vendors across banks, NBFCs, fintechs, and GIFT IFSC entities.',
-      icon: 'Landmark',
+      title: 'Financial Cybersecurity Ops',
+      img: 'assets/showcase/01_financial_soc.png',
+      sec: 'overview',
     },
     {
       tag: 'VENDOR NETWORKS',
       accent: '#38BDF8',
       title: 'Third-Party Vendor Networks',
-      desc: 'Map critical suppliers, assess security posture, and verify supporting compliance evidence in one workspace.',
-      icon: 'Building2',
+      img: 'assets/showcase/02_vendor_network.png',
+      sec: 'vendors',
     },
     {
-      tag: 'CLOUD & DATA PROTECTION',
+      tag: 'CLOUD & VAULT',
       accent: '#818CF8',
-      title: 'Cloud Infrastructure & Data Protection',
-      desc: 'Encrypted PDF evidence vault with Fernet at-rest encryption and short-lived signed download tickets.',
-      icon: 'FolderLock',
+      title: 'Encrypted Cloud & Evidence Vault',
+      img: 'assets/showcase/03_cloud_vault.png',
+      sec: 'vault',
     },
     {
-      tag: 'AI SECURITY INTELLIGENCE',
+      tag: 'AI INTELLIGENCE',
       accent: '#A78BFA',
-      title: 'AI-Powered Security Intelligence',
-      desc: 'Rapid preliminary policy-to-control mapping with mandatory human Risk Analyst verification.',
-      icon: 'Sparkles',
+      title: 'AI Security & Policy Mapping',
+      img: 'assets/showcase/04_ai_intelligence.png',
+      sec: 'ai',
     },
     {
-      tag: 'OPERATIONS & REMEDIATION',
-      accent: '#F59E0B',
-      title: 'Cyber Operations & Remediation',
-      desc: 'Track open security findings, assign remediation owners, and maintain immutable audit trails.',
-      icon: 'AlertTriangle',
+      tag: 'CYBER OPERATIONS',
+      accent: '#FBBF24',
+      title: 'Remediation & Incident Ops',
+      img: 'assets/showcase/05_remediation_ops.png',
+      sec: 'remediation',
     },
     {
-      tag: 'INSURANCE & INCIDENT READINESS',
+      tag: 'CYBER INSURANCE',
       accent: '#34D399',
-      title: 'Cyber Insurance & Incident Readiness',
-      desc: 'Evaluate 9-domain readiness, explore coverage categories, track policy renewals, and prepare incident summaries.',
-      icon: 'ShieldCheck',
+      title: 'Insurance & GIFT City Resilience',
+      img: 'assets/showcase/06_cyber_insurance.png',
+      sec: 'insurance',
     },
   ];
 
   function CyberShowcaseCarousel({ onNavigate }) {
-    const [idx, setIdx] = useState(0);
-    useEffect(() => {
-      const id = setInterval(() => setIdx((p) => (p + 1) % SHOWCASE_SLIDES.length), 5500);
-      return () => clearInterval(id);
-    }, []);
-    const slide = SHOWCASE_SLIDES[idx];
+    const loopSlides = SHOWCASE_SLIDES.concat(SHOWCASE_SLIDES);
     return h(
       'div',
-      { className: 'vs-card p-5 relative overflow-hidden' },
-      h('div', {
-        style: {
-          position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
-          background: `linear-gradient(90deg, ${slide.accent}, transparent)`,
-        },
-      }),
-      h('div', { className: 'flex flex-col md:flex-row md:items-center justify-between gap-4' },
-        h('div', { className: 'flex items-start gap-4 min-w-0' },
-          h('div', {
-            className: 'w-12 h-12 rounded-xl flex items-center justify-center shrink-0',
-            style: { background: `${slide.accent}1A`, border: `1px solid ${slide.accent}55`, color: slide.accent },
-          }, h(Icon, { name: slide.icon, className: 'w-6 h-6' })),
-          h('div', { className: 'min-w-0 space-y-1' },
-            h('div', { className: 'text-[10px] font-mono uppercase tracking-widest', style: { color: slide.accent } }, slide.tag),
-            h('h3', { className: 'text-base font-bold text-slate-900 truncate' }, slide.title),
-            h('p', { className: 'text-xs text-slate-600 max-w-2xl' }, slide.desc)
-          )
-        ),
-        h('div', { className: 'flex items-center gap-2 shrink-0' },
-          h('button', {
-            type: 'button',
-            'aria-label': 'Previous slide',
-            onClick: () => setIdx((p) => (p - 1 + SHOWCASE_SLIDES.length) % SHOWCASE_SLIDES.length),
-            className: 'vs-btn-secondary p-2',
-          }, h(Icon, { name: 'ChevronLeft', className: 'w-4 h-4' })),
-          h('div', { className: 'flex items-center gap-1.5 px-1' },
-            SHOWCASE_SLIDES.map((s, i) =>
-              h('button', {
-                key: s.tag,
-                type: 'button',
-                'aria-label': `Slide ${i + 1}`,
-                onClick: () => setIdx(i),
-                style: {
-                  width: i === idx ? '20px' : '7px',
-                  height: '7px',
-                  borderRadius: '9999px',
-                  background: i === idx ? slide.accent : 'rgba(148,163,184,0.35)',
-                  transition: 'all 220ms ease',
-                },
-              })
+      { className: 'space-y-2' },
+      h('div', { className: 'flex items-center justify-between px-1' },
+        h('div', { className: 'text-[10px] font-mono uppercase tracking-widest text-cyan-400' }, 'TRIAEGIS DOMAIN SHOWCASE'),
+        h('div', { className: 'text-[11px] text-slate-500' }, 'Hover to pause · Click any card to open module')
+      ),
+      h('div', { className: 'ta-marquee-wrap' },
+        h('div', { className: 'ta-marquee-track' },
+          loopSlides.map((slide, i) =>
+            h('button', {
+              key: `${slide.tag}-${i}`,
+              type: 'button',
+              onClick: () => onNavigate && onNavigate(slide.sec),
+              className: `ta-marquee-card text-left ${i % 2 === 0 ? 'tilt-left' : 'tilt-right'}`,
+            },
+              h('img', {
+                src: slide.img,
+                alt: slide.title,
+                loading: 'lazy',
+                onError: (e) => { e.currentTarget.style.display = 'none'; },
+              }),
+              h('div', { className: 'ta-marquee-caption' },
+                h('div', { className: 'text-[9px] font-mono uppercase tracking-widest', style: { color: slide.accent } }, slide.tag),
+                h('div', { className: 'text-xs font-bold text-white mt-0.5 truncate' }, slide.title)
+              )
             )
-          ),
-          h('button', {
-            type: 'button',
-            'aria-label': 'Next slide',
-            onClick: () => setIdx((p) => (p + 1) % SHOWCASE_SLIDES.length),
-            className: 'vs-btn-secondary p-2',
-          }, h(Icon, { name: 'ChevronRight', className: 'w-4 h-4' })),
-          idx === 5 && onNavigate && h('button', {
-            type: 'button',
-            onClick: () => onNavigate('insurance'),
-            className: 'vs-btn-primary text-xs ml-1',
-          }, 'Explore')
+          )
         )
       )
     );
@@ -1905,9 +1872,9 @@
       { className: 'ta-shell', onClick: (e) => { if (openMenu && !e.target.closest('.relative')) setOpenMenu(null); } },
       // Horizontal Top Navigation Bar
       h('header', { className: 'ta-topnav' },
-        h('div', { className: 'max-w-[1520px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3' },
+        h('div', { className: 'max-w-[1560px] mx-auto px-5 sm:px-8 h-18 py-3 flex items-center justify-between gap-8' },
           // Left: Brand + Mobile Menu Button
-          h('div', { className: 'flex items-center gap-3 min-w-0' },
+          h('div', { className: 'flex items-center gap-3.5 min-w-0 shrink-0' },
             h('button', {
               type: 'button',
               'aria-label': 'Open navigation menu',
@@ -1917,7 +1884,7 @@
             h('button', {
               type: 'button',
               onClick: () => navigateTo('overview'),
-              className: 'flex items-center gap-2.5 text-left',
+              className: 'flex items-center gap-3 text-left',
             },
               h(TriAegisLogo, { size: 36 }),
               h('div', { className: 'min-w-0' },
@@ -1927,8 +1894,8 @@
             )
           ),
 
-          // Center: Desktop Horizontal Navigation
-          h('nav', { className: 'ta-desktop-only flex items-center gap-1', 'aria-label': 'Main navigation' },
+          // Center: Desktop Horizontal Navigation with generous spacing
+          h('nav', { className: 'ta-desktop-only ta-nav-group', 'aria-label': 'Main navigation' },
             h('button', {
               type: 'button',
               'data-active': activeSection === 'overview' ? 'true' : 'false',
@@ -1953,7 +1920,7 @@
           ),
 
           // Right: Sync, Refresh, Notifications, Profile & Settings
-          h('div', { className: 'flex items-center gap-2 shrink-0' },
+          h('div', { className: 'flex items-center gap-3.5 shrink-0' },
             loadingData && h('span', { className: 'hidden sm:inline text-[11px] text-cyan-300 font-mono' }, 'Syncing...'),
             h('button', {
               type: 'button',
