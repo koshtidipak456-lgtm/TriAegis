@@ -1,0 +1,68 @@
+TRIAEGIS — COMPLETE BUSINESS DEMONSTRATION NARRATION SCRIPT
+Total Target Duration: ~5 minutes 20 seconds (within 5:00 – 5:30)
+Website: https://triaegis.vercel.app/
+Tagline: Verify Once. Defend Always. Insure Smarter.
+
+================================================================================
+SCENE 1 — OPENING & BRAND INTRODUCTION (0:00 – 0:20)
+================================================================================
+Welcome to TriAegis. Verify Once. Defend Always. Insure Smarter.
+TriAegis is an AI-powered third-party cyber risk management and cyber insurance connect platform built for India's financial and technology ecosystem.
+
+================================================================================
+SCENE 2 — THE BUSINESS PROBLEM (0:20 – 1:00)
+================================================================================
+Today, banks, NBFCs, and fintech companies rely on dozens of external technology vendors for cloud hosting, payments, analytics, and core operations.
+Yet many third-party vendors have inconsistent cybersecurity controls. A single vulnerable supplier can expose an entire financial institution to data breaches, service disruption, and regulatory scrutiny.
+Meanwhile, vendor questionnaires, security evidence, analyst reviews, and remediation tracking remain scattered across spreadsheets and emails.
+At the same time, leadership teams lack clear visibility into whether their organisation is truly ready for cyber insurance.
+Across India's financial ecosystem—and especially within global hubs like GIFT IFSC—institutions need one unified, trustworthy system to manage third-party risk and cyber resilience.
+
+================================================================================
+SCENE 3 — THE TRIAEGIS SOLUTION (1:00 – 1:30)
+================================================================================
+TriAegis solves this challenge through three connected pillars.
+First: Verify. Assess third-party vendor security, automate preliminary policy checks, and validate supporting evidence in one place.
+Second: Defend. Monitor vendor risk scores, track remediation actions, and strengthen cyber incident readiness across your organisation.
+Third: Insure Smarter. Measure business cyber insurance readiness, explore relevant coverage categories, and connect with potential authorised insurance partners.
+
+================================================================================
+SCENE 4 — LIVE PLATFORM DEMONSTRATION (1:30 – 3:15)
+================================================================================
+Let us explore the live TriAegis platform at triaegis.vercel.app.
+On the login page, businesses can sign in through Customer Account Login, or explore safely using the Demo Access Account. All demonstration organisations and records are clearly labelled as demo data and remain strictly isolated from real customer accounts.
+Let us enter the demo environment as Apex Financial Services, our sample financial institution.
+The Bank and Admin Dashboard immediately surfaces key risk indicators: active vendors, pending evidence reviews, open remediation items, and overall compliance posture.
+Opening Vendor Management, the team sees every onboarded supplier, their criticality tier, and their current risk status.
+With AI Risk Assessment, an administrator can evaluate vendor security policies in seconds, receiving a structured preliminary analysis mapped to control requirements, while keeping final approval with human reviewers.
+Switching to the Vendor User view, a supplier completes their security questionnaire and uploads supporting PDF evidence directly into the private, encrypted document vault.
+Next, the Risk Analyst reviews the submitted evidence, inspects the policy assertions, and records an official approval or rejection decision.
+Once verified, the vendor's Cyber Passport brings together their validated controls and risk profile. Through consent-based sharing, the vendor controls exactly which institution can view their passport, for what purpose, and for how long—with instant revocation at any time.
+Returning to the live dashboard, risk scores, audit trails, and remediation statuses update immediately, giving leadership complete, real-time governance.
+
+================================================================================
+SCENE 5 — CYBER INSURANCE CONNECT (3:15 – 4:20)
+================================================================================
+Now let us look at TriAegis's key differentiator: Cyber Insurance Connect.
+First, the Business Cyber Insurance Readiness module evaluates your organisation across nine essential control areas—such as multi-factor authentication, vulnerability management, backups, and third-party vendor risk—producing an independent readiness indicator.
+Next, the Coverage Explorer helps teams understand eight general cyber insurance categories, including ransomware, business interruption, data breach liability, and incident response, tailored to their operational profile.
+In the Potential Insurance Partner Directory—clearly marked as a demonstration directory—organisations can review leading Indian insurers.
+When a business is ready, it can submit a Simulated Insurance Enquiry with explicit consent. Every submission clearly confirms that it is a demonstration record and that no insurer or broker has been contacted.
+Crucially, TriAegis does not underwrite, issue, or sell insurance. All quotations, policy terms, coverage decisions, and claims remain the responsibility of authorised insurance providers.
+Finally, the Policy Vault and Renewals tracker keeps policy documents private and monitors upcoming expiry dates, while Incident and Claims Readiness lets teams organise timelines, affected systems, and downloadable incident summaries.
+
+================================================================================
+SCENE 6 — BUSINESS MODEL & TARGET CUSTOMERS (4:20 – 4:55)
+================================================================================
+TriAegis is designed for banks, NBFCs, fintech companies, and technology service providers that depend on external digital vendors.
+Our core revenue model is built on B2B SaaS subscriptions and enterprise risk management services tailored to institutional compliance teams.
+Beyond software subscriptions, TriAegis also unlocks a future opportunity in authorised insurance distribution or referral partnerships, subject to applicable Indian regulatory requirements and formal partner agreements.
+Our initial focus is GIFT City and India's fast-growing financial ecosystem.
+
+================================================================================
+SCENE 7 — CLOSING (4:55 – 5:25)
+================================================================================
+TriAegis brings third-party verification, cyber defence, and insurance readiness together into one institutional platform.
+TriAegis. Verify Once. Defend Always. Insure Smarter.
+Building a more secure and resilient digital business ecosystem.
+Explore the live platform today at https://triaegis.vercel.app/.

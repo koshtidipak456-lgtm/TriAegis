@@ -28,6 +28,9 @@ dist/
 # Vercel local metadata
 .vercel/
 
+# Large rendered video binaries (keep script, srt, thumbnail)
+video_deliverables/*.mp4
+
 # OS & editor files
 .DS_Store
 Thumbs.db

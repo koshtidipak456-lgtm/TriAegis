@@ -1,6 +1,6 @@
-# VendorShield — Setup, Testing & Vercel Deployment Guide
+# TriAegis — Setup, Testing & Vercel Deployment Guide
 
-Real-Time Cyber Passport & Zero-Trust Access Management Platform for **GIFT IFSC (India)**.
+AI-Powered Third-Party Cyber Risk Management, Cyber Defense Readiness & Cyber Insurance Connect Platform (**Verify Once. Defend Always. Insure Smarter.**).
 
 > **Important:** All organizations, institutions, documents, and compliance statuses in the default seed are clearly marked **SYNTHETIC DEMO DATA**. AI analysis is assistive only — final compliance approval always requires an authorized human Compliance Reviewer.
 

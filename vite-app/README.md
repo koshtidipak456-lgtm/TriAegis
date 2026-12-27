@@ -1,4 +1,4 @@
-# VendorShield — Vite + React + Tailwind Project
+# TriAegis — Vite + React + Tailwind Project
 
 Ready-to-run standard **Vite + React 18 + Tailwind CSS + `lucide-react`** workspace mirroring the zero-build offline prototype in the parent directory.
 

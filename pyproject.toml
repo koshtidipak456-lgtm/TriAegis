@@ -1,7 +1,7 @@
 [project]
-name = "vendorshield"
+name = "triaegis"
 version = "2.0.0"
-description = "VendorShield Zero-Trust Cyber Passport Platform"
+description = "TriAegis — AI-Powered Third-Party Cyber Risk & Cyber Insurance Connect Platform"
 requires-python = ">=3.10"
 dependencies = [
     "fastapi>=0.115.0,<1.0.0",

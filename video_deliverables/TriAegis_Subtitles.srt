@@ -1,0 +1,139 @@
+1
+00:00:00,600 --> 00:00:05,760
+Welcome to TriAegis. Verify Once. Defend Always. Insure Smarter.
+
+2
+00:00:06,160 --> 00:00:14,460
+TriAegis is an AI-powered third-party cyber risk management and cyber insurance connect platform built for India's financial and technology ecosystem.
+
+3
+00:00:14,910 --> 00:00:24,170
+Today, banks, NBFCs, and fintech companies rely on dozens of external technology vendors for cloud hosting, payments, analytics, and core operations.
+
+4
+00:00:24,620 --> 00:00:36,380
+Yet many third-party vendors have inconsistent cybersecurity controls. A single vulnerable supplier can expose an entire financial institution to data breaches, service disruption, and regulatory scrutiny.
+
+5
+00:00:36,830 --> 00:00:44,800
+Meanwhile, vendor questionnaires, security evidence, analyst reviews, and remediation tracking remain scattered across spreadsheets and emails.
+
+6
+00:00:45,250 --> 00:00:51,800
+At the same time, leadership teams lack clear visibility into whether their organisation is truly ready for cyber insurance.
+
+7
+00:00:52,250 --> 00:01:02,950
+Across India's financial ecosystem, and especially within global hubs like GIFT IFSC, institutions need one unified, trustworthy system to manage third-party risk and cyber resilience.
+
+8
+00:01:03,400 --> 00:01:06,590
+TriAegis solves this challenge through three connected pillars.
+
+9
+00:01:06,990 --> 00:01:15,030
+First: Verify. Assess third-party vendor security, automate preliminary policy checks, and validate supporting evidence in one place.
+
+10
+00:01:15,480 --> 00:01:23,380
+Second: Defend. Monitor vendor risk scores, track remediation actions, and strengthen cyber incident readiness across your organisation.
+
+11
+00:01:23,830 --> 00:01:32,850
+Third: Insure Smarter. Measure business cyber insurance readiness, explore relevant coverage categories, and connect with potential authorised insurance partners.
+
+12
+00:01:33,300 --> 00:01:37,450
+Let us explore the live TriAegis platform at triaegis.vercel.app.
+
+13
+00:01:37,900 --> 00:01:51,580
+On the login page, businesses can sign in through Customer Account Login, or explore safely using the Demo Access Account. All demonstration organisations and records are clearly labelled as demo data and remain strictly isolated from real customer accounts.
+
+14
+00:01:52,030 --> 00:02:07,370
+Let us enter the demo environment as Apex Financial Services, our sample financial institution. The Bank and Admin Dashboard immediately surfaces key risk indicators: active vendors, pending evidence reviews, open remediation items, and overall compliance posture.
+
+15
+00:02:07,820 --> 00:02:14,470
+Opening Vendor Management, the team sees every onboarded supplier, their criticality tier, and their current risk status.
+
+16
+00:02:14,920 --> 00:02:26,920
+With AI Risk Assessment, an administrator can evaluate vendor security policies in seconds, receiving a structured preliminary analysis mapped to control requirements, while keeping final approval with human reviewers.
+
+17
+00:02:27,370 --> 00:02:36,390
+Switching to the Vendor User view, a supplier completes their security questionnaire and uploads supporting PDF evidence directly into the private, encrypted document vault.
+
+18
+00:02:36,840 --> 00:02:44,640
+Next, the Risk Analyst reviews the submitted evidence, inspects the policy assertions, and records an official approval or rejection decision.
+
+19
+00:02:45,090 --> 00:02:59,660
+Once verified, the vendor's Cyber Passport brings together their validated controls and risk profile. Through consent-based sharing, the vendor controls exactly which institution can view their passport, for what purpose, and for how long, with instant revocation at any time.
+
+20
+00:03:00,110 --> 00:03:09,090
+Returning to the live dashboard, risk scores, audit trails, and remediation statuses update immediately, giving leadership complete, real-time governance.
+
+21
+00:03:09,540 --> 00:03:13,740
+Now let us look at TriAegis's key differentiator: Cyber Insurance Connect.
+
+22
+00:03:14,190 --> 00:03:28,930
+First, the Business Cyber Insurance Readiness module evaluates your organisation across nine essential control areas, such as multi-factor authentication, vulnerability management, backups, and third-party vendor risk, producing an independent readiness indicator.
+
+23
+00:03:29,380 --> 00:03:41,360
+Next, the Coverage Explorer helps teams understand eight general cyber insurance categories, including ransomware, business interruption, data breach liability, and incident response, tailored to their operational profile.
+
+24
+00:03:41,810 --> 00:03:49,270
+In the Potential Insurance Partner Directory, clearly marked as a demonstration directory, organisations can review leading Indian insurers.
+
+25
+00:03:49,720 --> 00:04:01,220
+When a business is ready, it can submit a Simulated Insurance Enquiry with explicit consent. Every submission clearly confirms that it is a demonstration record and that no insurer or broker has been contacted.
+
+26
+00:04:01,670 --> 00:04:12,730
+Crucially, TriAegis does not underwrite, issue, or sell insurance. All quotations, policy terms, coverage decisions, and claims remain the responsibility of authorised insurance providers.
+
+27
+00:04:13,180 --> 00:04:26,450
+Finally, the Policy Vault and Renewals tracker keeps policy documents private and monitors upcoming expiry dates, while Incident and Claims Readiness lets teams organise timelines, affected systems, and downloadable incident summaries.
+
+28
+00:04:26,900 --> 00:04:34,630
+TriAegis is designed for banks, NBFCs, fintech companies, and technology service providers that depend on external digital vendors.
+
+29
+00:04:35,080 --> 00:04:42,690
+Our core revenue model is built on B2B SaaS subscriptions and enterprise risk management services tailored to institutional compliance teams.
+
+30
+00:04:43,140 --> 00:04:55,040
+Beyond software subscriptions, TriAegis also unlocks a future opportunity in authorised insurance distribution or referral partnerships, subject to applicable Indian regulatory requirements and formal partner agreements.
+
+31
+00:04:55,490 --> 00:05:00,000
+Our initial focus is GIFT City and India's fast-growing financial ecosystem.
+
+32
+00:05:00,450 --> 00:05:07,170
+TriAegis brings third-party verification, cyber defence, and insurance readiness together into one institutional platform.
+
+33
+00:05:07,620 --> 00:05:12,400
+TriAegis. Verify Once. Defend Always. Insure Smarter.
+
+34
+00:05:12,850 --> 00:05:16,430
+Building a more secure and resilient digital business ecosystem.
+
+35
+00:05:16,880 --> 00:05:20,460
+Explore the live platform today at triaegis.vercel.app.
