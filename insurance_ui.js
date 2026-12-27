@@ -12,8 +12,11 @@
     return 'vs-pill vs-pill-blue';
   }
 
-  function CyberInsuranceConnectView({ user, orgInfo, onToast }) {
-    const [tab, setTab] = useState('readiness');
+  function CyberInsuranceConnectView({ user, orgInfo, onToast, initialTab }) {
+    const [tab, setTab] = useState(initialTab || 'readiness');
+    useEffect(() => {
+      if (initialTab) setTab(initialTab);
+    }, [initialTab]);
     const [overview, setOverview] = useState(null);
     const [readiness, setReadiness] = useState({ controls: [], summary: {} });
     const [explorerForm, setExplorerForm] = useState({

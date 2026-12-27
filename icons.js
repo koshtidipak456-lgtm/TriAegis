@@ -276,6 +276,23 @@
       ['line', { x1: '4', y1: '6', x2: '20', y2: '6' }],
       ['line', { x1: '4', y1: '18', x2: '20', y2: '18' }],
     ],
+    ChevronDown: [
+      ['polyline', { points: '6 9 12 15 18 9' }],
+    ],
+    ChevronLeft: [
+      ['polyline', { points: '15 18 9 12 15 6' }],
+    ],
+    ChevronRight: [
+      ['polyline', { points: '9 18 15 12 9 6' }],
+    ],
+    ArrowRight: [
+      ['line', { x1: '5', y1: '12', x2: '19', y2: '12' }],
+      ['polyline', { points: '12 5 19 12 12 19' }],
+    ],
+    User: [
+      ['path', { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' }],
+      ['circle', { cx: '12', cy: '7', r: '4' }],
+    ],
   };
 
   function Icon({ name, className = 'w-4 h-4', strokeWidth = 1.85 }) {
@@ -308,10 +325,11 @@
         className: 'shrink-0',
         'aria-label': 'TriAegis Three-Sided Shield Logo',
       },
-      h('rect', { width: 36, height: 36, rx: 9, fill: '#0f172a', stroke: 'rgba(6, 182, 212, 0.45)', strokeWidth: 1.2 }),
-      h('path', { d: 'M18 5.5L7.5 10.2v7.6c0 6.7 4.4 11.7 10.5 13.4 6.1-1.7 10.5-6.7 10.5-13.4v-7.6L18 5.5z', fill: 'rgba(6, 182, 212, 0.10)', stroke: '#06b6d4', strokeWidth: 1.9, strokeLinejoin: 'round' }),
-      h('path', { d: 'M18 5.5v25.7', stroke: '#3b82f6', strokeWidth: 1.6, strokeLinecap: 'round' }),
-      h('path', { d: 'M7.5 13.2L18 19l10.5-5.8', fill: 'none', stroke: '#10b981', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' })
+      h('rect', { width: 36, height: 36, rx: 9, fill: '#070B14', stroke: 'rgba(34, 211, 238, 0.45)', strokeWidth: 1.2 }),
+      h('path', { d: 'M18 5.5L8 10l10 7.5V5.5z', fill: '#22D3EE', fillOpacity: 0.88 }),
+      h('path', { d: 'M18 5.5L28 10l-10 7.5V5.5z', fill: '#818CF8', fillOpacity: 0.88 }),
+      h('path', { d: 'M8 10v7.8c0 6.4 4.2 11.2 10 13 5.8-1.8 10-6.6 10-13V10l-10 7.5L8 10z', fill: '#34D399', fillOpacity: 0.85 }),
+      h('path', { d: 'M18 5.5L28 10v7.8c0 6.4-4.2 11.2-10 13-5.8-1.8-10-6.6-10-13V10L18 5.5z', fill: 'none', stroke: '#F1F5F9', strokeOpacity: 0.85, strokeWidth: 1.25, strokeLinejoin: 'round' })
     );
   }
 

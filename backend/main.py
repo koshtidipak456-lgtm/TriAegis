@@ -614,7 +614,7 @@ def live_metrics(user: dict[str, Any] = Depends(get_current_user)):
     for d in d_rows:
         st = d["review_status"]
         ev_dist[st] = ev_dist.get(st, 0) + 1
-        if d.get("expiry_date"):
+        if dict(d).get("expiry_date"):
             expiring_docs.append({
                 "id": d["id"],
                 "file_name": d["file_name"],

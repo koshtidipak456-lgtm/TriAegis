@@ -581,31 +581,247 @@
   }
 
   /* ------------------------------------------------------------------ */
-  /* PART 5: Enterprise SaaS Dashboard (12 Navigation Sections)         */
+  /* Reusable Visual Showcase Carousel & Vendor Ecosystem Visualization */
+  /* ------------------------------------------------------------------ */
+
+  const SHOWCASE_SLIDES = [
+    {
+      tag: 'FINANCIAL CYBERSECURITY',
+      accent: '#22D3EE',
+      title: 'Financial Cybersecurity Operations',
+      desc: 'Centralised oversight of external technology vendors across banks, NBFCs, fintechs, and GIFT IFSC entities.',
+      icon: 'Landmark',
+    },
+    {
+      tag: 'VENDOR NETWORKS',
+      accent: '#38BDF8',
+      title: 'Third-Party Vendor Networks',
+      desc: 'Map critical suppliers, assess security posture, and verify supporting compliance evidence in one workspace.',
+      icon: 'Building2',
+    },
+    {
+      tag: 'CLOUD & DATA PROTECTION',
+      accent: '#818CF8',
+      title: 'Cloud Infrastructure & Data Protection',
+      desc: 'Encrypted PDF evidence vault with Fernet at-rest encryption and short-lived signed download tickets.',
+      icon: 'FolderLock',
+    },
+    {
+      tag: 'AI SECURITY INTELLIGENCE',
+      accent: '#A78BFA',
+      title: 'AI-Powered Security Intelligence',
+      desc: 'Rapid preliminary policy-to-control mapping with mandatory human Risk Analyst verification.',
+      icon: 'Sparkles',
+    },
+    {
+      tag: 'OPERATIONS & REMEDIATION',
+      accent: '#F59E0B',
+      title: 'Cyber Operations & Remediation',
+      desc: 'Track open security findings, assign remediation owners, and maintain immutable audit trails.',
+      icon: 'AlertTriangle',
+    },
+    {
+      tag: 'INSURANCE & INCIDENT READINESS',
+      accent: '#34D399',
+      title: 'Cyber Insurance & Incident Readiness',
+      desc: 'Evaluate 9-domain readiness, explore coverage categories, track policy renewals, and prepare incident summaries.',
+      icon: 'ShieldCheck',
+    },
+  ];
+
+  function CyberShowcaseCarousel({ onNavigate }) {
+    const [idx, setIdx] = useState(0);
+    useEffect(() => {
+      const id = setInterval(() => setIdx((p) => (p + 1) % SHOWCASE_SLIDES.length), 5500);
+      return () => clearInterval(id);
+    }, []);
+    const slide = SHOWCASE_SLIDES[idx];
+    return h(
+      'div',
+      { className: 'vs-card p-5 relative overflow-hidden' },
+      h('div', {
+        style: {
+          position: 'absolute', top: 0, left: 0, right: 0, height: '2px',
+          background: `linear-gradient(90deg, ${slide.accent}, transparent)`,
+        },
+      }),
+      h('div', { className: 'flex flex-col md:flex-row md:items-center justify-between gap-4' },
+        h('div', { className: 'flex items-start gap-4 min-w-0' },
+          h('div', {
+            className: 'w-12 h-12 rounded-xl flex items-center justify-center shrink-0',
+            style: { background: `${slide.accent}1A`, border: `1px solid ${slide.accent}55`, color: slide.accent },
+          }, h(Icon, { name: slide.icon, className: 'w-6 h-6' })),
+          h('div', { className: 'min-w-0 space-y-1' },
+            h('div', { className: 'text-[10px] font-mono uppercase tracking-widest', style: { color: slide.accent } }, slide.tag),
+            h('h3', { className: 'text-base font-bold text-slate-900 truncate' }, slide.title),
+            h('p', { className: 'text-xs text-slate-600 max-w-2xl' }, slide.desc)
+          )
+        ),
+        h('div', { className: 'flex items-center gap-2 shrink-0' },
+          h('button', {
+            type: 'button',
+            'aria-label': 'Previous slide',
+            onClick: () => setIdx((p) => (p - 1 + SHOWCASE_SLIDES.length) % SHOWCASE_SLIDES.length),
+            className: 'vs-btn-secondary p-2',
+          }, h(Icon, { name: 'ChevronLeft', className: 'w-4 h-4' })),
+          h('div', { className: 'flex items-center gap-1.5 px-1' },
+            SHOWCASE_SLIDES.map((s, i) =>
+              h('button', {
+                key: s.tag,
+                type: 'button',
+                'aria-label': `Slide ${i + 1}`,
+                onClick: () => setIdx(i),
+                style: {
+                  width: i === idx ? '20px' : '7px',
+                  height: '7px',
+                  borderRadius: '9999px',
+                  background: i === idx ? slide.accent : 'rgba(148,163,184,0.35)',
+                  transition: 'all 220ms ease',
+                },
+              })
+            )
+          ),
+          h('button', {
+            type: 'button',
+            'aria-label': 'Next slide',
+            onClick: () => setIdx((p) => (p + 1) % SHOWCASE_SLIDES.length),
+            className: 'vs-btn-secondary p-2',
+          }, h(Icon, { name: 'ChevronRight', className: 'w-4 h-4' })),
+          idx === 5 && onNavigate && h('button', {
+            type: 'button',
+            onClick: () => onNavigate('insurance'),
+            className: 'vs-btn-primary text-xs ml-1',
+          }, 'Explore')
+        )
+      )
+    );
+  }
+
+  function VendorEcosystemGraph({ orgInfo, vendors, isDemo, onOpenVendors }) {
+    const topVendors = (vendors || []).slice(0, 4);
+    const orgName = (orgInfo && orgInfo.name) || 'Your Organisation';
+    return h(
+      'div',
+      { className: 'vs-card p-5 space-y-4' },
+      h('div', { className: 'flex flex-wrap items-center justify-between gap-2' },
+        h('div', null,
+          h('div', { className: 'text-[10px] font-mono uppercase tracking-widest text-cyan-400' }, 'VENDOR ECOSYSTEM TOPOLOGY'),
+          h('h3', { className: 'text-sm font-bold text-slate-900 mt-0.5' }, 'Connected Third-Party Cyber Exposure Map')
+        ),
+        h('div', { className: 'flex items-center gap-2' },
+          isDemo && h('span', { className: 'vs-pill vs-pill-amber' }, 'DEMO DATA · Illustrative 4th-Party'),
+          h('button', { type: 'button', onClick: onOpenVendors, className: 'vs-btn-secondary text-xs' }, 'Inspect Vendors')
+        )
+      ),
+      topVendors.length === 0
+        ? h('div', { className: 'vs-subcard p-6 text-center text-xs text-slate-500' }, 'No external vendors onboarded yet. Add a vendor in Vendor Management to visualise your ecosystem.')
+        : h('div', { className: 'grid grid-cols-1 lg:grid-cols-3 gap-4 items-center' },
+            // Center / Left Hub: Customer Organisation
+            h('div', { className: 'vs-subcard p-4 border-cyan-500/30 flex flex-col justify-between gap-2' },
+              h('div', { className: 'flex items-center gap-2.5' },
+                h('div', { className: 'w-9 h-9 rounded-lg flex items-center justify-center bg-cyan-500/15 border border-cyan-400/40 text-cyan-300' }, h(Icon, { name: 'Landmark', className: 'w-5 h-5' })),
+                h('div', { className: 'min-w-0' },
+                  h('div', { className: 'text-[10px] font-mono text-cyan-300 uppercase' }, 'PRIMARY INSTITUTION'),
+                  h('div', { className: 'text-sm font-bold text-slate-900 truncate' }, orgName)
+                )
+              ),
+              h('div', { className: 'text-[11px] text-slate-500' }, `${vendors.length} active vendor connection(s) monitored`)
+            ),
+            // Right 2 columns: Connected Vendors -> Illustrative Cloud/Sub-processor
+            h('div', { className: 'lg:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5' },
+              topVendors.map((v) =>
+                h('div', { key: v.id, className: 'vs-subcard p-3 flex items-center justify-between gap-3' },
+                  h('div', { className: 'min-w-0' },
+                    h('div', { className: 'text-xs font-bold text-slate-900 truncate' }, v.name),
+                    h('div', { className: 'text-[11px] text-slate-500 truncate' }, `${v.category} · ${v.criticality} Criticality`),
+                    isDemo && h('div', { className: 'text-[10px] font-mono text-slate-400 mt-0.5 truncate' }, '↳ Cloud Infrastructure / Sub-processor (Demo)')
+                  ),
+                  h('div', { className: 'text-right shrink-0 space-y-1' },
+                    h(StatusBadge, { status: v.risk_level }),
+                    h('div', { className: 'text-[11px] font-mono text-slate-400' }, `${v.risk_score}/100`)
+                  )
+                )
+              )
+            )
+          )
+    );
+  }
+
+  /* ------------------------------------------------------------------ */
+  /* PART 5: Obsidian Cyber-Glass Top-Nav SaaS Dashboard                */
   /* ------------------------------------------------------------------ */
 
   const NAV_SECTIONS = [
-    { id: 'overview', label: 'Executive Overview', icon: 'Activity' },
-    { id: 'analytics', label: 'Security Analytics', icon: 'BarChart3' },
+    { id: 'overview', label: 'Overview', icon: 'Activity' },
     { id: 'vendors', label: 'Vendor Management', icon: 'Building2' },
     { id: 'compliance', label: 'Compliance Centre', icon: 'ShieldCheck' },
-    { id: 'insurance', label: 'Cyber Insurance Connect', icon: 'Shield' },
-    { id: 'vault', label: 'Document Vault', icon: 'FileLock2' },
-    { id: 'access', label: 'Access Management', icon: 'KeyRound' },
-    { id: 'audit', label: 'Audit Trail', icon: 'History' },
-    { id: 'ai', label: 'AI Security Assistant', icon: 'Sparkles' },
-    { id: 'remediation', label: 'Remediation Centre', icon: 'AlertTriangle' },
+    { id: 'vault', label: 'Evidence & Document Vault', icon: 'FileLock2' },
     { id: 'passport', label: 'Vendor Cyber Passport', icon: 'FileCheck' },
+    { id: 'access', label: 'Consent & Access Sharing', icon: 'KeyRound' },
+    { id: 'remediation', label: 'Remediation Centre', icon: 'AlertTriangle' },
+    { id: 'analytics', label: 'Security Analytics', icon: 'BarChart3' },
+    { id: 'ai', label: 'AI Security Assistant', icon: 'Sparkles' },
+    { id: 'audit', label: 'Audit Trail', icon: 'History' },
+    { id: 'insurance', label: 'Cyber Insurance Connect', icon: 'Shield' },
     { id: 'notifications', label: 'Notifications', icon: 'Bell' },
     { id: 'settings', label: 'Account & Settings', icon: 'Settings' },
   ];
 
-  function VendorShieldApp() {
+  const NAV_GROUPS = {
+    verify: {
+      label: 'VERIFY',
+      pillar: 'verify',
+      icon: 'ShieldCheck',
+      items: [
+        { id: 'vendors', label: 'Vendor Management', desc: 'Onboard & assess suppliers', icon: 'Building2' },
+        { id: 'compliance', label: 'Security Questionnaires & Compliance', desc: 'Controls & India regulatory mapping', icon: 'FileCheck' },
+        { id: 'vault', label: 'Evidence & Document Vault', desc: 'Encrypted PDFs & analyst review', icon: 'FileLock2' },
+        { id: 'passport', label: 'Vendor Cyber Passport', desc: 'Portable verified risk profile', icon: 'Shield' },
+        { id: 'access', label: 'Consent-Based Sharing', desc: 'Time-bound grants & revocation', icon: 'KeyRound' },
+      ],
+    },
+    defend: {
+      label: 'DEFEND',
+      pillar: 'defend',
+      icon: 'Activity',
+      items: [
+        { id: 'remediation', label: 'Remediation Centre', desc: 'Track findings & closure SLAs', icon: 'AlertTriangle' },
+        { id: 'analytics', label: 'Security Analytics', desc: 'Risk distribution & trends', icon: 'BarChart3' },
+        { id: 'ai', label: 'AI Security Assistant', desc: 'Preliminary policy mapping', icon: 'Sparkles' },
+        { id: 'audit', label: 'Audit Trail', desc: 'Append-only governance logs', icon: 'History' },
+      ],
+    },
+    insure: {
+      label: 'INSURE SMARTER',
+      pillar: 'insure',
+      icon: 'Shield',
+      items: [
+        { id: 'insurance', insTab: 'readiness', label: 'Insurance Readiness', desc: '9-domain readiness indicator', icon: 'ShieldCheck' },
+        { id: 'insurance', insTab: 'explorer', label: 'Coverage Explorer', desc: '8 cyber coverage categories', icon: 'Sparkles' },
+        { id: 'insurance', insTab: 'partners', label: 'Potential Insurance Partners', desc: 'Demonstration directory', icon: 'Landmark' },
+        { id: 'insurance', insTab: 'enquiries', label: 'Insurance Enquiries', desc: 'Simulated consent enquiries', icon: 'Share2' },
+        { id: 'insurance', insTab: 'policies', label: 'Policy Vault & Renewals', desc: 'Private policy docs & expiry', icon: 'FolderLock' },
+        { id: 'insurance', insTab: 'incidents', label: 'Incident & Claims Readiness', desc: 'Timelines & summary PDF', icon: 'FileText' },
+      ],
+    },
+  };
+
+  function TriAegisApp() {
     const [user, setUser] = useState(null);
     const [orgInfo, setOrgInfo] = useState(null);
     const [booting, setBooting] = useState(true);
     const [activeSection, setActiveSection] = useState('overview');
+    const [insuranceTab, setInsuranceTab] = useState('readiness');
+    const [openMenu, setOpenMenu] = useState(null); // 'verify' | 'defend' | 'insure' | 'profile' | null
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+    useEffect(() => {
+      function onKey(e) {
+        if (e.key === 'Escape') { setOpenMenu(null); setMobileMenuOpen(false); }
+      }
+      window.addEventListener('keydown', onKey);
+      return () => window.removeEventListener('keydown', onKey);
+    }, []);
 
     // Core DB-derived states
     const [metrics, setMetrics] = useState(null);
@@ -960,62 +1176,115 @@
 
     function renderOverview() {
       const highPriority = vendors.filter((v) => v.risk_level === 'Critical' || v.risk_level === 'High').slice(0, 5);
+      const isDemo = String(user.email || '').endsWith('.demo');
+      const totalVendors = vStats.total_vendors ?? vendors.length;
+      const highCritCount = ((vStats.risk_distribution || {}).Critical || 0) + ((vStats.risk_distribution || {}).High || 0);
+      const pendingReviews = indicators.pending_compliance_reviews ?? 0;
+      const openRems = vStats.open_remediations ?? 0;
+      const readinessPct = indicators.avg_business_cyber_readiness ?? 0;
+
       return h(
         'div',
         { className: 'space-y-6 vs-animate-fade' },
+        // A. Hero Section
         h(
           'div',
-          { className: 'vs-hero-card p-6 flex flex-col md:flex-row md:items-center justify-between gap-6' },
-          h('div', { className: 'space-y-1.5' },
+          { className: 'vs-hero-card p-6 lg:p-7 flex flex-col lg:flex-row lg:items-center justify-between gap-6' },
+          h('div', { className: 'space-y-3 max-w-2xl' },
             h('div', { className: 'flex items-center gap-2 flex-wrap' },
-              h('span', { className: 'px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-200 border border-blue-400/30' }, roleLabel(user.role)),
-              orgInfo && h('span', { className: 'px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-white/10 text-slate-200' }, orgInfo.passport_id),
-              h('span', { className: 'px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/20 text-amber-200' }, 'DEMO DATA')
+              h('span', { className: 'vs-pill vs-pill-teal' }, roleLabel(user.role)),
+              orgInfo && h('span', { className: 'vs-pill vs-pill-slate font-mono' }, `${orgInfo.name} · ${orgInfo.passport_id}`),
+              isDemo && h('span', { className: 'vs-pill vs-pill-amber font-mono' }, 'DEMO DATA')
             ),
-            h('h2', { className: 'text-2xl font-bold text-white' }, orgInfo ? orgInfo.name : 'TriAegis Platform Control Plane'),
-            h('p', { className: 'text-xs text-slate-300' }, orgInfo ? `${orgInfo.category} · ${orgInfo.location} · ${orgInfo.cloud_region}` : 'Cross-organization assurance & risk oversight.')
-          ),
-          orgPassport && orgPassport.score && h(ScoreRing, { score: orgPassport.score.total_score, max: orgPassport.score.total_weight || 100 })
-        ),
-        (String(user.email || '').endsWith('.demo')) &&
-          h('div', { className: 'vs-card p-5 space-y-3 border-blue-200 bg-blue-50/40' },
-            h('div', { className: 'flex items-center justify-between flex-wrap gap-2' },
-              h('div', null,
-                h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Guided Hackathon Demo Workflow (DEMO DATA)'),
-                h('p', { className: 'text-xs text-slate-600' }, 'Walk judges through the complete vendor risk lifecycle in 4 steps.')
+            h('h2', { className: 'text-2xl sm:text-3xl font-bold text-white leading-tight' }, 'Third-Party Cyber Risk. One Connected Platform.'),
+            h('p', { className: 'text-xs sm:text-sm text-slate-300 leading-relaxed' }, 'Verify vendor security, strengthen cyber resilience, and organize insurance readiness through one intelligent platform.'),
+            h('div', { className: 'flex flex-wrap items-center gap-2.5 pt-1' },
+              h('button', { type: 'button', onClick: () => setActiveSection('vendors'), className: 'vs-btn-primary text-xs' },
+                'Explore & Assess Vendors',
+                h(Icon, { name: 'ArrowRight', className: 'w-3.5 h-3.5' })
               ),
-              h('button', { type: 'button', onClick: handleResetDemo, className: 'vs-btn-secondary text-xs' }, 'Reset Demo Data')
-            ),
-            h('div', { className: 'grid grid-cols-1 sm:grid-cols-4 gap-2.5' },
-              [
-                { step: '1. Vendor Portfolio', desc: 'Inspect or add vendors & criticality', sec: 'vendors' },
-                { step: '2. Compliance & Evidence', desc: 'Upload PDF & track control score', sec: 'compliance' },
-                { step: '3. Cyber Insurance Connect', desc: 'Readiness, coverage & policy vault', sec: 'insurance' },
-                { step: '4. Cyber Passport', desc: 'Export live vendor risk profile', sec: 'passport' },
-              ].map((g) =>
-                h('button', { key: g.sec, type: 'button', onClick: () => setActiveSection(g.sec), className: 'vs-subcard p-3 text-left hover:border-blue-400 transition-colors bg-white' },
-                  h('div', { className: 'text-xs font-bold text-blue-700' }, g.step),
-                  h('div', { className: 'text-[11px] text-slate-500 mt-0.5' }, g.desc)
-                )
-              )
+              h('button', { type: 'button', onClick: () => setActiveSection('analytics'), className: 'vs-btn-secondary text-xs' }, 'View Risk Intelligence')
             )
           ),
+          h('div', { className: 'flex items-center gap-5 shrink-0' },
+            orgPassport && orgPassport.score && h(ScoreRing, { score: orgPassport.score.total_score, max: orgPassport.score.total_weight || 100 }),
+            h('div', { className: 'hidden sm:block vs-subcard p-3.5 space-y-1.5 text-[11px] min-w-[175px]' },
+              h('div', { className: 'font-mono text-[10px] uppercase tracking-wider text-cyan-300' }, 'LIVE POSTURE'),
+              h('div', { className: 'flex justify-between' }, h('span', { className: 'text-slate-400' }, 'Vendors'), h('span', { className: 'font-mono font-semibold text-white' }, totalVendors)),
+              h('div', { className: 'flex justify-between' }, h('span', { className: 'text-slate-400' }, 'Readiness'), h('span', { className: 'font-mono font-semibold text-emerald-400' }, `${readinessPct}%`)),
+              h('div', { className: 'flex justify-between' }, h('span', { className: 'text-slate-400' }, 'Open Rem.'), h('span', { className: 'font-mono font-semibold text-amber-300' }, openRems))
+            )
+          )
+        ),
+
+        // B. Visual Showcase Carousel
+        h(CyberShowcaseCarousel, { onNavigate: (sec) => setActiveSection(sec) }),
+
+        // C. Intelligent Metrics Section
         h(
           'div',
-          { className: 'vs-grid-kpi' },
+          { className: 'ta-grid-5' },
           [
-            { label: 'Total Vendors', value: vStats.total_vendors ?? vendors.length, sub: `${vStats.avg_completion ?? 0}% avg completion`, pill: 'vs-pill vs-pill-blue' },
-            { label: 'High / Critical Risk', value: ((vStats.risk_distribution || {}).Critical || 0) + ((vStats.risk_distribution || {}).High || 0), sub: 'Immediate attention', pill: 'vs-pill vs-pill-rose' },
-            { label: 'Evidence Awaiting Review', value: indicators.pending_compliance_reviews ?? 0, sub: 'Human verification queue', pill: 'vs-pill vs-pill-amber' },
-            { label: 'Open Remediations', value: vStats.open_remediations ?? 0, sub: `${vStats.overdue_remediations ?? 0} overdue`, pill: 'vs-pill vs-pill-slate' },
+            { label: 'Total Vendors', value: totalVendors, sub: `${vStats.avg_completion ?? 0}% avg completion`, pill: 'vs-pill vs-pill-teal' },
+            { label: 'Critical / High Risk', value: highCritCount, sub: 'Immediate attention', pill: 'vs-pill vs-pill-rose' },
+            { label: 'Pending Reviews', value: pendingReviews, sub: 'Human analyst queue', pill: 'vs-pill vs-pill-amber' },
+            { label: 'Open Remediations', value: openRems, sub: `${vStats.overdue_remediations ?? 0} overdue`, pill: 'vs-pill vs-pill-blue' },
+            { label: 'Insurance Readiness', value: `${readinessPct}%`, sub: 'Independent indicator', pill: 'vs-pill vs-pill-emerald' },
           ].map((k) =>
-            h('div', { key: k.label, className: 'vs-card vs-card-hover p-5 space-y-2' },
-              h('div', { className: 'text-xs font-medium text-slate-500' }, k.label),
+            h('div', { key: k.label, className: 'vs-card vs-card-hover p-4 space-y-2' },
+              h('div', { className: 'text-[11px] font-mono uppercase tracking-wider text-slate-500' }, k.label),
               h('div', { className: 'text-2xl font-bold tabular-nums text-slate-900' }, k.value),
               h('span', { className: k.pill }, k.sub)
             )
           )
         ),
+
+        // E. Connected Pillars Section
+        h(
+          'div',
+          { className: 'vs-grid-3' },
+          [
+            {
+              pillar: 'verify', accent: '#22D3EE', tag: 'PILLAR 01', title: 'VERIFY',
+              desc: 'Vendor security assessments, questionnaires, encrypted PDF evidence, and consent-based Cyber Passports.',
+              metric: `${totalVendors} Vendors · ${pendingReviews} Pending`,
+              cta: 'Open Vendor Verification', sec: 'vendors', icon: 'ShieldCheck',
+            },
+            {
+              pillar: 'defend', accent: '#818CF8', tag: 'PILLAR 02', title: 'DEFEND',
+              desc: 'Continuous risk intelligence, remediation tracking, AI policy analysis, and append-only audit trails.',
+              metric: `${openRems} Open Remediations`,
+              cta: 'Open Risk & Remediation', sec: 'remediation', icon: 'Activity',
+            },
+            {
+              pillar: 'insure', accent: '#34D399', tag: 'PILLAR 03', title: 'INSURE SMARTER',
+              desc: '9-domain Cyber Insurance Readiness, Coverage Explorer, Policy Vault, and Incident & Claims Readiness.',
+              metric: `${readinessPct}% Readiness Score`,
+              cta: 'Open Insurance Connect', sec: 'insurance', icon: 'Shield',
+            },
+          ].map((p) =>
+            h('div', { key: p.pillar, 'data-pillar': p.pillar, className: 'ta-pillar-card flex flex-col justify-between gap-4' },
+              h('div', { style: { position: 'absolute', top: 0, left: 0, right: 0, height: '3px', background: `linear-gradient(90deg, ${p.accent}, transparent)` } }),
+              h('div', { className: 'space-y-2.5' },
+                h('div', { className: 'flex items-center justify-between' },
+                  h('span', { className: 'text-[10px] font-mono uppercase tracking-widest', style: { color: p.accent } }, p.tag),
+                  h('div', { className: 'w-8 h-8 rounded-lg flex items-center justify-center', style: { background: `${p.accent}1A`, color: p.accent } }, h(Icon, { name: p.icon, className: 'w-4 h-4' }))
+                ),
+                h('h3', { className: 'text-lg font-bold', style: { color: p.accent } }, p.title),
+                h('p', { className: 'text-xs text-slate-600 leading-relaxed' }, p.desc)
+              ),
+              h('div', { className: 'pt-3 border-t border-slate-200 flex items-center justify-between gap-2' },
+                h('span', { className: 'text-[11px] font-mono text-slate-500' }, p.metric),
+                h('button', { type: 'button', onClick: () => setActiveSection(p.sec), className: 'vs-btn-secondary text-xs' }, p.cta)
+              )
+            )
+          )
+        ),
+
+        // F. Vendor Ecosystem Visualization
+        h(VendorEcosystemGraph, { orgInfo, vendors, isDemo, onOpenVendors: () => setActiveSection('vendors') }),
+
+        // D. Risk Intelligence Section
         h(
           'div',
           { className: 'vs-grid-2' },
@@ -1038,23 +1307,26 @@
                 )
           )
         ),
+
         h(
           'div',
           { className: 'vs-grid-2' },
           h('div', { className: 'vs-card overflow-hidden' },
             h('div', { className: 'p-4 border-b border-slate-200 font-bold text-sm text-slate-900' }, 'High-Priority Vendors'),
-            h('table', { className: 'vs-table' },
-              h('thead', null, h('tr', null, h('th', null, 'Vendor'), h('th', null, 'Risk'), h('th', null, 'Score'))),
-              h('tbody', null,
-                highPriority.map((v) =>
-                  h('tr', { key: v.id },
-                    h('td', null, h('div', { className: 'font-semibold' }, v.name), h('div', { className: 'text-[11px] text-slate-500' }, v.category)),
-                    h('td', null, h(StatusBadge, { status: v.risk_level })),
-                    h('td', { className: 'font-mono font-semibold' }, `${v.risk_score}/100`)
+            highPriority.length === 0
+              ? h('div', { className: 'p-5 text-xs text-slate-500' }, 'No high or critical risk vendors flagged.')
+              : h('table', { className: 'vs-table' },
+                  h('thead', null, h('tr', null, h('th', null, 'Vendor'), h('th', null, 'Risk'), h('th', null, 'Score'))),
+                  h('tbody', null,
+                    highPriority.map((v) =>
+                      h('tr', { key: v.id },
+                        h('td', null, h('div', { className: 'font-semibold' }, v.name), h('div', { className: 'text-[11px] text-slate-500' }, v.category)),
+                        h('td', null, h(StatusBadge, { status: v.risk_level })),
+                        h('td', { className: 'font-mono font-semibold' }, `${v.risk_score}/100`)
+                      )
+                    )
                   )
                 )
-              )
-            )
           ),
           h('div', { className: 'vs-card p-5 space-y-2.5' },
             h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Recent Activity'),
@@ -1068,7 +1340,32 @@
               )
             )
           )
-        )
+        ),
+
+        // Guided Demo Strip (only for .demo accounts)
+        isDemo &&
+          h('div', { className: 'vs-card p-5 space-y-3 border-blue-200 bg-blue-50/40' },
+            h('div', { className: 'flex items-center justify-between flex-wrap gap-2' },
+              h('div', null,
+                h('h3', { className: 'text-sm font-bold text-slate-900' }, 'Guided Demo Workflow (DEMO DATA)'),
+                h('p', { className: 'text-xs text-slate-600' }, 'Walk evaluators through the complete vendor risk and cyber insurance lifecycle in 4 steps.')
+              ),
+              h('button', { type: 'button', onClick: handleResetDemo, className: 'vs-btn-secondary text-xs' }, 'Reset Demo Data')
+            ),
+            h('div', { className: 'grid grid-cols-1 sm:grid-cols-4 gap-2.5' },
+              [
+                { step: '1. Vendor Portfolio', desc: 'Inspect or add vendors & criticality', sec: 'vendors' },
+                { step: '2. Compliance & Evidence', desc: 'Upload PDF & track control score', sec: 'compliance' },
+                { step: '3. Cyber Insurance Connect', desc: 'Readiness, coverage & policy vault', sec: 'insurance' },
+                { step: '4. Cyber Passport', desc: 'Export live vendor risk profile', sec: 'passport' },
+              ].map((g) =>
+                h('button', { key: g.sec, type: 'button', onClick: () => setActiveSection(g.sec), className: 'vs-subcard p-3 text-left hover:border-blue-400 transition-colors' },
+                  h('div', { className: 'text-xs font-bold text-blue-700' }, g.step),
+                  h('div', { className: 'text-[11px] text-slate-500 mt-0.5' }, g.desc)
+                )
+              )
+            )
+          )
       );
     }
 
@@ -1535,7 +1832,7 @@
       if (activeSection === 'compliance') return renderCompliance();
       if (activeSection === 'insurance') {
         const Ins = window.TriAegisInsurance;
-        return Ins ? h(Ins.CyberInsuranceConnectView, { user, orgInfo, onToast: addToast }) : null;
+        return Ins ? h(Ins.CyberInsuranceConnectView, { user, orgInfo, onToast: addToast, initialTab: insuranceTab }) : null;
       }
       if (activeSection === 'vault') return renderVault();
       if (activeSection === 'access') return renderAccess();
@@ -1547,67 +1844,217 @@
       return renderSettings();
     }
 
-    const SidebarContent = () =>
-      h(
+    function navigateTo(sec, insTab) {
+      setActiveSection(sec);
+      if (insTab) setInsuranceTab(insTab);
+      setOpenMenu(null);
+      setMobileMenuOpen(false);
+    }
+
+    function isGroupActive(key) {
+      return NAV_GROUPS[key].items.some((it) => it.id === activeSection);
+    }
+
+    const renderDropdown = (key) => {
+      const grp = NAV_GROUPS[key];
+      const accent = key === 'verify' ? '#22D3EE' : key === 'defend' ? '#818CF8' : '#34D399';
+      return h(
         'div',
-        { className: 'flex flex-col h-full p-4 justify-between overflow-y-auto' },
-        h('div', { className: 'space-y-4' },
-          h('div', { className: 'flex items-center gap-2.5 px-2' },
-            h(TriAegisLogo, { size: 36 }),
-            h('div', null,
-              h('div', { className: 'text-sm font-bold text-white' }, 'TriAegis'),
-              h('div', { className: 'text-[10px] font-mono uppercase text-cyan-300' }, roleLabel(user.role))
-            )
-          ),
-          h('nav', { className: 'space-y-1' },
-            NAV_SECTIONS.map((it) =>
+        { className: 'relative' },
+        h('button', {
+          type: 'button',
+          'data-pillar': grp.pillar,
+          'data-active': isGroupActive(key) ? 'true' : 'false',
+          'aria-expanded': openMenu === key ? 'true' : 'false',
+          'aria-haspopup': 'true',
+          onClick: () => setOpenMenu((m) => (m === key ? null : key)),
+          className: 'ta-nav-trigger',
+        },
+          h(Icon, { name: grp.icon, className: 'w-4 h-4' }),
+          h('span', null, grp.label),
+          h(Icon, { name: 'ChevronDown', className: 'w-3.5 h-3.5 opacity-75' })
+        ),
+        openMenu === key &&
+          h('div', { className: 'ta-dropdown' },
+            h('div', { className: 'px-3 py-1.5 text-[10px] font-mono uppercase tracking-widest', style: { color: accent } }, `${grp.label} MODULES`),
+            grp.items.map((it) =>
               h('button', {
-                key: it.id,
-                'data-active': activeSection === it.id ? 'true' : 'false',
-                onClick: () => { setActiveSection(it.id); setMobileMenuOpen(false); },
-                className: 'vs-nav-item',
+                key: `${it.id}-${it.insTab || ''}`,
+                type: 'button',
+                'data-active': (activeSection === it.id && (!it.insTab || insuranceTab === it.insTab)) ? 'true' : 'false',
+                onClick: () => navigateTo(it.id, it.insTab),
+                className: 'ta-dropdown-item',
               },
-                h('span', { className: 'flex items-center gap-2.5 truncate' }, h(Icon, { name: it.icon, className: 'w-4 h-4 shrink-0' }), h('span', { className: 'truncate' }, it.label)),
-                it.id === 'notifications' && unreadNotifs > 0 && h('span', { className: 'px-1.5 py-0.5 rounded-full bg-blue-600 text-white text-[10px]' }, unreadNotifs)
+                h('div', { className: 'flex items-center gap-2.5 min-w-0' },
+                  h(Icon, { name: it.icon, className: 'w-4 h-4 shrink-0', strokeWidth: 1.8 }),
+                  h('div', { className: 'min-w-0' },
+                    h('div', { className: 'text-xs font-semibold truncate' }, it.label),
+                    h('div', { className: 'text-[10px] text-slate-500 truncate' }, it.desc)
+                  )
+                )
               )
             )
           )
-        ),
-        h('div', { className: 'pt-4 border-t border-slate-800 space-y-2' },
-          h('div', { className: 'px-2' },
-            h('div', { className: 'text-xs font-semibold text-white truncate' }, user.full_name),
-            h('div', { className: 'text-[11px] text-slate-400 truncate' }, user.email)
-          ),
-          h('button', { onClick: handleLogout, className: 'w-full py-2 rounded-lg text-xs font-semibold text-slate-200 bg-white/10 hover:bg-white/20' }, 'Sign Out')
-        )
       );
+    };
 
     const currentTitle = (NAV_SECTIONS.find((s) => s.id === activeSection) || NAV_SECTIONS[0]).label;
 
     return h(
       'div',
-      { className: 'vs-shell' },
-      h('aside', { className: 'vs-sidebar vs-sidebar-desktop' }, SidebarContent()),
+      { className: 'ta-shell', onClick: (e) => { if (openMenu && !e.target.closest('.relative')) setOpenMenu(null); } },
+      // Horizontal Top Navigation Bar
+      h('header', { className: 'ta-topnav' },
+        h('div', { className: 'max-w-[1520px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3' },
+          // Left: Brand + Mobile Menu Button
+          h('div', { className: 'flex items-center gap-3 min-w-0' },
+            h('button', {
+              type: 'button',
+              'aria-label': 'Open navigation menu',
+              onClick: () => setMobileMenuOpen(true),
+              className: 'vs-btn-secondary vs-mobile-only p-2',
+            }, h(Icon, { name: 'Menu', className: 'w-4 h-4' })),
+            h('button', {
+              type: 'button',
+              onClick: () => navigateTo('overview'),
+              className: 'flex items-center gap-2.5 text-left',
+            },
+              h(TriAegisLogo, { size: 36 }),
+              h('div', { className: 'min-w-0' },
+                h('div', { className: 'text-sm font-bold text-white leading-tight' }, 'TriAegis'),
+                h('div', { className: 'text-[10px] font-mono uppercase tracking-wider text-cyan-300 truncate' }, roleLabel(user.role))
+              )
+            )
+          ),
+
+          // Center: Desktop Horizontal Navigation
+          h('nav', { className: 'ta-desktop-only flex items-center gap-1', 'aria-label': 'Main navigation' },
+            h('button', {
+              type: 'button',
+              'data-active': activeSection === 'overview' ? 'true' : 'false',
+              onClick: () => navigateTo('overview'),
+              className: 'ta-nav-trigger',
+            }, h(Icon, { name: 'Activity', className: 'w-4 h-4' }), h('span', null, 'Overview')),
+            renderDropdown('verify'),
+            renderDropdown('defend'),
+            renderDropdown('insure'),
+            h('button', {
+              type: 'button',
+              'data-active': activeSection === 'compliance' ? 'true' : 'false',
+              onClick: () => navigateTo('compliance'),
+              className: 'ta-nav-trigger',
+            }, h('span', null, 'Compliance')),
+            h('button', {
+              type: 'button',
+              'data-active': activeSection === 'analytics' ? 'true' : 'false',
+              onClick: () => navigateTo('analytics'),
+              className: 'ta-nav-trigger',
+            }, h('span', null, 'Analytics'))
+          ),
+
+          // Right: Sync, Refresh, Notifications, Profile & Settings
+          h('div', { className: 'flex items-center gap-2 shrink-0' },
+            loadingData && h('span', { className: 'hidden sm:inline text-[11px] text-cyan-300 font-mono' }, 'Syncing...'),
+            h('button', {
+              type: 'button',
+              onClick: () => refreshAll(user),
+              className: 'vs-btn-secondary text-xs ta-desktop-only',
+            }, 'Refresh'),
+            h('button', {
+              type: 'button',
+              'aria-label': 'Notifications',
+              onClick: () => navigateTo('notifications'),
+              className: 'ta-nav-trigger relative p-2',
+              'data-active': activeSection === 'notifications' ? 'true' : 'false',
+            },
+              h(Icon, { name: 'Bell', className: 'w-4 h-4' }),
+              unreadNotifs > 0 && h('span', { className: 'px-1.5 py-0.5 rounded-full bg-cyan-400 text-[#070B14] font-bold text-[10px]' }, unreadNotifs)
+            ),
+            h('div', { className: 'relative' },
+              h('button', {
+                type: 'button',
+                'aria-expanded': openMenu === 'profile' ? 'true' : 'false',
+                'aria-haspopup': 'true',
+                onClick: () => setOpenMenu((m) => (m === 'profile' ? null : 'profile')),
+                className: 'ta-nav-trigger',
+              },
+                h(Icon, { name: 'User', className: 'w-4 h-4 text-cyan-300' }),
+                h('span', { className: 'hidden md:inline max-w-[120px] truncate' }, user.full_name),
+                h(Icon, { name: 'ChevronDown', className: 'w-3.5 h-3.5 opacity-75' })
+              ),
+              openMenu === 'profile' &&
+                h('div', { className: 'ta-dropdown ta-dropdown-right' },
+                  h('div', { className: 'px-3 py-2 border-b border-slate-200 mb-1' },
+                    h('div', { className: 'text-xs font-bold text-white truncate' }, user.full_name),
+                    h('div', { className: 'text-[11px] text-slate-400 truncate' }, user.email),
+                    h('div', { className: 'text-[10px] font-mono text-cyan-300 mt-0.5' }, roleLabel(user.role))
+                  ),
+                  h('button', { type: 'button', onClick: () => navigateTo('settings'), className: 'ta-dropdown-item' },
+                    h('span', { className: 'flex items-center gap-2' }, h(Icon, { name: 'Settings', className: 'w-4 h-4' }), 'Account & Settings')
+                  ),
+                  h('button', { type: 'button', onClick: handleLogout, className: 'ta-dropdown-item text-rose-300' },
+                    h('span', { className: 'flex items-center gap-2' }, h(Icon, { name: 'LogOut', className: 'w-4 h-4' }), 'Sign Out')
+                  )
+                )
+            )
+          )
+        )
+      ),
+
+      // Mobile / Tablet Navigation Drawer
       mobileMenuOpen &&
         h('div', { className: 'vs-mobile-drawer' },
           h('div', { className: 'vs-mobile-backdrop', onClick: () => setMobileMenuOpen(false) }),
-          h('aside', { className: 'vs-sidebar relative z-10' }, SidebarContent())
-        ),
-      h('div', { className: 'flex-1 flex flex-col min-w-0' },
-        h('header', { className: 'vs-topbar px-5 py-3.5 flex items-center justify-between gap-4' },
-          h('div', { className: 'flex items-center gap-3' },
-            h('button', { onClick: () => setMobileMenuOpen(true), className: 'vs-btn-secondary vs-mobile-only p-2' }, h(Icon, { name: 'Menu', className: 'w-4 h-4' })),
-            h('h1', { className: 'text-base font-bold text-slate-900' }, currentTitle)
-          ),
-          h('div', { className: 'flex items-center gap-2.5' },
-            loadingData && h('span', { className: 'text-xs text-blue-600 font-mono' }, 'Syncing...'),
-            h('button', { onClick: () => refreshAll(user), className: 'vs-btn-secondary text-xs' }, 'Refresh')
+          h('aside', { className: 'relative z-10 w-80 max-w-[85vw] h-full bg-[#0E1525] border-r border-slate-200 p-4 overflow-y-auto flex flex-col justify-between' },
+            h('div', { className: 'space-y-4' },
+              h('div', { className: 'flex items-center justify-between' },
+                h('div', { className: 'flex items-center gap-2.5' },
+                  h(TriAegisLogo, { size: 32 }),
+                  h('span', { className: 'text-sm font-bold text-white' }, 'TriAegis')
+                ),
+                h('button', { type: 'button', onClick: () => setMobileMenuOpen(false), className: 'vs-btn-secondary text-xs px-2.5 py-1' }, 'Close')
+              ),
+              h('button', {
+                type: 'button',
+                onClick: () => navigateTo('overview'),
+                className: 'ta-dropdown-item',
+                'data-active': activeSection === 'overview' ? 'true' : 'false',
+              }, h('span', { className: 'flex items-center gap-2' }, h(Icon, { name: 'Activity', className: 'w-4 h-4' }), 'Overview')),
+              ['verify', 'defend', 'insure'].map((key) => {
+                const grp = NAV_GROUPS[key];
+                const accent = key === 'verify' ? '#22D3EE' : key === 'defend' ? '#818CF8' : '#34D399';
+                return h('div', { key, className: 'space-y-1 pt-2 border-t border-slate-200' },
+                  h('div', { className: 'px-2 text-[10px] font-mono uppercase tracking-widest', style: { color: accent } }, grp.label),
+                  grp.items.map((it) =>
+                    h('button', {
+                      key: `${it.id}-${it.insTab || ''}`,
+                      type: 'button',
+                      onClick: () => navigateTo(it.id, it.insTab),
+                      className: 'ta-dropdown-item text-xs',
+                      'data-active': (activeSection === it.id && (!it.insTab || insuranceTab === it.insTab)) ? 'true' : 'false',
+                    }, h('span', { className: 'flex items-center gap-2' }, h(Icon, { name: it.icon, className: 'w-3.5 h-3.5' }), it.label))
+                  )
+                );
+              })
+            ),
+            h('div', { className: 'pt-4 mt-4 border-t border-slate-200 space-y-2' },
+              h('button', { type: 'button', onClick: () => navigateTo('settings'), className: 'ta-dropdown-item text-xs' }, 'Account & Settings'),
+              h('button', { type: 'button', onClick: handleLogout, className: 'vs-btn-danger w-full text-xs' }, 'Sign Out')
+            )
           )
         ),
-        h('main', { className: 'flex-1 p-5 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5' },
-          dataError && h('div', { className: 'vs-card p-4 text-xs text-rose-700 border-rose-200 bg-rose-50' }, dataError),
-          renderActiveSection()
-        )
+
+      // Main Content Area
+      h('main', { className: 'flex-1 p-4 sm:p-6 max-w-[1520px] w-full mx-auto space-y-5' },
+        h('div', { className: 'flex flex-wrap items-center justify-between gap-2 pb-1' },
+          h('div', null,
+            h('div', { className: 'text-[10px] font-mono uppercase tracking-widest text-cyan-400' }, 'TRIAEGIS WORKSPACE'),
+            h('h1', { className: 'text-xl font-bold text-slate-900' }, currentTitle)
+          ),
+          orgInfo && h('span', { className: 'vs-pill vs-pill-slate font-mono' }, `${orgInfo.name} · ${orgInfo.location}`)
+        ),
+        dataError && h('div', { className: 'vs-card p-4 text-xs text-rose-700 border-rose-200 bg-rose-50' }, dataError),
+        renderActiveSection()
       ),
       h(SecurePdfModal, { docInfo: pdfModal, onClose: () => setPdfModal(null) }),
       h(ToastStack, { toasts, onDismiss: (id) => setToasts((p) => p.filter((t) => t.id !== id)) })
@@ -1615,5 +2062,5 @@
   }
 
   const root = ReactDOM.createRoot(document.getElementById('root'));
-  root.render(h(VendorShieldApp));
+  root.render(h(TriAegisApp));
 })();
