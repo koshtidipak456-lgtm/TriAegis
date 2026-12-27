@@ -337,6 +337,12 @@ CREATE TABLE IF NOT EXISTS insurance_consent_records (
 );
 
 CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_events(created_at DESC);
+
+-- Backward-compatible constraint migrations for existing databases
+ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check;
+ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner'));
+ALTER TABLE invitations DROP CONSTRAINT IF EXISTS invitations_role_check;
+ALTER TABLE invitations ADD CONSTRAINT invitations_role_check CHECK (role IN ('org_admin', 'bank_user', 'reviewer', 'admin', 'vendor_user', 'insurance_partner'));
 CREATE INDEX IF NOT EXISTS idx_audit_org ON audit_events(org_id);
 CREATE INDEX IF NOT EXISTS idx_vendors_org ON vendors(org_id);
 CREATE INDEX IF NOT EXISTS idx_remediation_org ON remediation_tasks(org_id);
